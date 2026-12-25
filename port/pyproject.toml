@@ -1,0 +1,46 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ultron-unix"
+version = "0.1.0"
+description = "Linux and macOS platform layer for Ultron (the OpenUltron desktop port)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+dependencies = ["psutil>=5.9"]
+
+[project.optional-dependencies]
+# Screenshot capture. Falls back to grim/scrot/gnome-screenshot/screencapture
+# binaries when mss is absent, so this is an optimisation, not a requirement.
+screen = ["mss>=9.0", "pillow>=10.0"]
+# Element trees (desktop_elements). The AT-SPI bindings are distro packages
+# (apt install python3-pyatspi / dnf install python3-pyatspi), so there is
+# deliberately no pip extra for them.
+dev = ["pytest>=8", "pytest-cov>=5"]
+
+[project.scripts]
+ultron-unix = "ultron_unix.entry:main"
+ultron-unix-doctor = "ultron_unix.doctor:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["ultron_unix"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+
+[tool.ruff.lint.per-file-ignores]
+# Data tables: tool schemas, capability reasons and the parity manifest carry
+# long prose strings that read worse when split.
+"tools/parity_report.py" = ["E501"]
+"ultron_unix/compat/pc_control.py" = ["E501"]
+"ultron_unix/capabilities.py" = ["E501"]
+"tests/*.py" = ["E501"]

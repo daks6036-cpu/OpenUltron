@@ -1,0 +1,20 @@
+[Unit]
+Description=Ultron personal AI assistant
+Documentation=https://github.com/codeWithNitish01/OpenUltron
+# Start with the graphical session so the tray icon, HUD and wake word work.
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=@EXEC@
+Restart=on-failure
+RestartSec=3
+# Keep the server logs in the journal, not in the unit's stdout buffer.
+Environment=PYTHONUNBUFFERED=1
+# Kill the whole process tree (server, HUD, engines) on stop.
+KillMode=mixed
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target

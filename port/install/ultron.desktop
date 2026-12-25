@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Ultron
+GenericName=Personal AI assistant
+Comment=Voice assistant for your desktop (Linux/macOS port)
+Exec=@EXEC@
+Icon=ultron
+Terminal=false
+Categories=Utility;Accessibility;
+Keywords=assistant;ultron;voice;
+X-GNOME-Autostart-enabled=true

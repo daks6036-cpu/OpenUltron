@@ -1,0 +1,65 @@
+name: Linux/macOS port
+
+on:
+  pull_request:
+    paths:
+      - 'port/**'
+      - '.github/workflows/unix-port.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'port/**'
+      - '.github/workflows/unix-port.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ['3.11', '3.13']
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install the port and its test dependencies
+        working-directory: port
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e '.[dev]'
+
+      - name: Unit tests (no display, no helper binaries)
+        working-directory: port
+        run: python -m pytest -q
+
+      - name: Platform doctor
+        working-directory: port
+        run: python -m ultron_unix.doctor --json
+
+      - name: Parity report
+        working-directory: port
+        # Informational until the remaining Windows-only modules are ported:
+        # the report prints what is left and the test-suite above enforces that
+        # nothing new appears unaccounted for.
+        run: python tools/parity_report.py
+
+  bash:
+    name: installer scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Syntax check
+        run: |
+          bash -n port/install/install.sh
+          bash -n port/install/uninstall.sh
+      - name: Dry-run install
+        run: port/install/install.sh --dry-run --no-autostart

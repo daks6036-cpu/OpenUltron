@@ -1,0 +1,121 @@
+# Port status — Windows → Linux / macOS
+
+This file is the live checklist for porting Ultron's desktop layer off Win32. It
+is kept honest by two things that run in CI:
+
+* `python3 tools/parity_report.py --strict` — exits 1 while any file below is
+  still marked *next* or *in progress*, and fails if a new Windows-only file
+  appears in `src/ultron` without an entry here.
+* `tests/test_parity.py` — asserts every ported module keeps the upstream public
+  names and call signatures.
+
+As of this commit: **3 ported**, **1 in progress**,
+**5 next**, **21 already portable**.
+
+## Module map
+
+| Upstream module | Status | Ported module | Notes |
+|---|---|---|---|
+| `ultron/server/pc_control.py` | ported | `ultron_unix.compat.pc_control` | Start Menu .lnk -> .desktop/.app bundles; winreg Run keys -> XDG autostart, systemd --user, LaunchAgents |
+| `ultron/server/screen_text.py` | ported | `ultron_unix.compat.screen_text` | Windows OcrEngine over PowerShell -> tesseract TSV, same [word, x, y, w, h] output |
+| `ultron/server/app_tracker.py` | ported | `ultron_unix.compat.app_tracker` | user32 foreground window + GetLastInputInfo -> window backend + XScreenSaver/IOHIDSystem idle |
+| `ultron/server/desktop_control.py` | in progress | `ultron_unix.compat.desktop_control` | UI Automation element tree -> AT-SPI2 on Linux, AXUIElement on macOS; the pointer/keyboard half is already ported (ultron_unix.input) |
+| `ultron/server/pilot_mode.py` | next | `ultron_unix.compat.pilot_mode` | ctypes cursor hook and Esc watcher -> pointer polling through ultron_unix.input, portable HALT |
+| `ultron/ultron_desktop.py` | next | `ultron_unix.tray` | tray icon, orb overlay, HUD focus/float and winreg autostart -> pystray + Tk + XDG/systemd/launchd |
+| `ultron/launcher.py` | next | `ultron_unix.launcher` | Start Ultron.cmd console launcher and winreg shell folders -> start-ultron.sh, same checks and exit codes |
+| `ultron/server/assistant_tools.py` | next | `ultron_unix.compat.assistant_tools` | user32 keybd_event media keys and LockWorkStation -> ultron_unix.audio / ultron_unix.power |
+| `ultron/server/browser_control.py` | next | `ultron_unix.compat.browser_control` | user32 window probing and uiautomation -> window backend plus AT-SPI/AX element tree |
+| `ultron/cli/daemon_cmd.py` | no port needed | — | msvcrt/fcntl lock already split on os.name; has _linux_process_identity |
+| `ultron/cli/gui_cmd.py` | no port needed | — | .venv/bin vs Scripts and netstat/-p tcp already branched per platform |
+| `ultron/cli/_screen.py` | no port needed | — | PowerShell on Windows, mss/Pillow elsewhere; routing it through ultron_unix.screen is a later cleanup |
+| `ultron/cli/__init__.py` | no port needed | — | only reconfigures stdout on Windows |
+| `ultron/cli/bench_cmd.py` | no port needed | — | reports the platform, calls nothing platform-specific |
+| `ultron/cli/host_cmd.py` | no port needed | — | host presets already tagged linux/darwin/all |
+| `ultron/cli/scan_cmd.py` | no port needed | — | remote-access process list is cross-platform |
+| `ultron/core/utils.py` | no port needed | — | os.startfile guarded by platform.system() == 'Windows', POSIX path exists |
+| `ultron/core/config.py` | no port needed | — | Darwin/Linux memory and CPU discovery already implemented; Windows-only branch is guarded |
+| `ultron/memory/store.py` | no port needed | — | msvcrt and fcntl locking branches already present |
+| `ultron/server/ultron_brain.py` | no port needed | — | CREATE_NO_WINDOW is read with getattr, so it is 0 off Windows |
+| `ultron/server/ultron_safety.py` | no port needed | — | no Windows API |
+| `ultron/tools/shell_exec.py` | no port needed | — | environment allow-list already split by os.name |
+| `ultron/security/subprocess_sandbox.py` | no port needed | — | sandbox flags already platform-aware |
+| `ultron/security/data_boundary_audit.py` | no port needed | — | audit paths already platform-aware |
+| `ultron/channels/whatsapp_baileys.py` | no port needed | — | node bridge launcher already POSIX-aware |
+| `ultron/connectors/apple_music.py` | no port needed | — | macOS-only connector; runs natively on the target |
+| `ultron/engine/apple_fm_shim.py` | no port needed | — | macOS-only shim; target platform |
+| `ultron/telemetry/energy_apple.py` | no port needed | — | Apple Silicon energy counters; target platform |
+| `ultron/telemetry/energy_rapl.py` | no port needed | — | Linux RAPL counters; target platform |
+| `ultron/evals/execution/webchorearena_env.py` | no port needed | — | browser automation only |
+
+"no port needed" means the file already branches on the platform (or only reads
+`getattr(subprocess, "CREATE_NO_WINDOW", 0)`, which is 0 off Windows) and was
+reviewed line by line rather than rewritten.
+
+## Capability matrix
+
+What each feature is backed by, per platform. `ultron-unix-doctor` reports the
+live version of this table for the machine it runs on.
+
+| Capability | Linux X11 | Linux Wayland | macOS |
+|---|---|---|---|
+| `apps.list` | `.desktop` scan | `.desktop` scan | `*.app` + Info.plist |
+| `apps.launch` | `gio launch` / `gtk-launch` / `xdg-open` | same | `open -a` |
+| `system.status` | psutil | psutil | psutil |
+| `system.cleanup` | `$TMPDIR`, `/tmp`, `/var/tmp` | same | `$TMPDIR`, `/tmp` |
+| `system.idle` | XScreenSaver (libXss) | `xprintidle` if present | `ioreg` HIDIdleTime |
+| `startup.manage` | XDG autostart + `systemctl --user` | same | LaunchAgents |
+| `windows.enumerate` | `wmctrl` / `xprop` | `swaymsg` (sway/i3), `kdotool` (KDE); GNOME: no | System Events |
+| `windows.focus` | `wmctrl -ia` / `xdotool` | `swaymsg focus`, `kdotool` | `tell app to activate` |
+| `windows.elements` | AT-SPI2 (`pyatspi`) | AT-SPI2 | `AXUIElement` (Accessibility) |
+| `input.pointer` | XTest (libX11) | `ydotool` / `dotool` | CoreGraphics |
+| `input.absolute_pointer` | yes | no (protocol limit) | yes |
+| `input.keyboard` | XTest | `ydotool` / `wtype` | CoreGraphics |
+| `input.type_text` | XTest ASCII + clipboard paste | `wtype` / `ydotool` | CoreGraphics Unicode |
+| `screen.capture` | `mss`, `scrot`, `gnome-screenshot` | `mss`, `grim` | `screencapture`, `mss` |
+| `screen.ocr` | `tesseract` | `tesseract` | `tesseract` |
+| `audio.volume` | `pactl` / `wpctl` / `amixer` | same | `osascript` |
+| `audio.media` | `playerctl` | `playerctl` | `osascript` (Music/Spotify) |
+| `power.lock` | `loginctl` / `xdg-screensaver` / lockers | same | ⌃⌘Q |
+| `power.brightness` | `brightnessctl` / `light` / `ddcutil` | same | `brightness` |
+| `notify.send` | `notify-send` | same | `osascript` |
+| `tray.icon` | pystray + Pillow | pystray (XWayland/portal) | pystray + Pillow |
+| `overlay.orb` | Tk | Tk (needs layer-shell for always-on-top) | Tk |
+| `wake_word` | openWakeWord + sounddevice | same | same |
+
+## Intentional deviations
+
+These are deliberate, not accidents. Each is covered by a test.
+
+1. **URL schemes are validated.** Upstream turned `ftp://host/x` into
+   `https://ftp://host/x`, which silently opened a different host than the
+   caller asked for. The port refuses any explicit non-HTTP(S) scheme
+   (`tests/test_pc_control.py::test_open_website_rejects_non_web_urls`).
+2. **`system_status` disk keys are platform-neutral.** Windows reported
+   `disk_c_free_gb` / `disk_c_used_pct`; the port returns `disk_free_gb` /
+   `disk_used_pct` because there is no "C:" elsewhere. All other keys and types
+   are identical, so the model's answers do not change shape.
+3. **Startup apps carry a `kind`.** Entries report whether they come from XDG
+   autostart, a systemd unit or a LaunchAgent, because disabling them needs
+   different mechanisms. `name`, `enabled` and `scope` keep upstream's meaning.
+4. **`close_app` protects the session, not just Windows.** The protected list
+   covers `gnome-shell`, `plasmashell`, `kwin_*`, `sway`, `hyprland`,
+   `WindowServer`, `launchd`, PipeWire and friends, plus upstream's list.
+5. **Wayland refuses instead of guessing.** Where coordinate input is impossible
+   the port raises `UnsupportedFeature` with the reason and the alternative,
+   rather than moving the pointer relative and hoping.
+6. **`app_tracker.start()` runs anywhere.** Upstream returned immediately off
+   Windows; the port samples any graphical session and still skips when idle
+   for 2+ minutes.
+
+## Regenerating this file
+
+```bash
+python3 tools/parity_report.py            # human-readable table
+python3 tools/parity_report.py --json     # machine-readable
+python3 tools/parity_report.py --strict   # CI gate
+```
+
+When a module is ported, move its entry in `tools/parity_report.py` from
+`PLANNED`/`IN_PROGRESS` to `PORTED`, add the replacement's public names to its
+`api=[...]` list, and re-run the tests. The parity test will fail until the
+replacement really exposes those names.

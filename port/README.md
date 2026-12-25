@@ -1,0 +1,156 @@
+# Ultron on Linux and macOS — the platform port
+
+Ultron's desktop side was written against Win32: UI Automation for the element
+tree, `ctypes.windll.user32` for the mouse and keyboard, `winreg` for startup
+apps, PowerShell for OCR, a `.cmd` launcher, and Windows services for autostart.
+This directory is the port of that layer to **Linux and macOS**, keeping the
+same public surface so the rest of Ultron runs unchanged.
+
+`src/ultron` is **not modified**. The port is a separate, installable package
+(`ultron-unix`) that either replaces the Windows-bound modules at runtime or is
+imported directly.
+
+```
+port/
+├── ultron_unix/          the ported platform layer
+│   ├── detect.py         OS / session (X11, Wayland, Aqua) / desktop detection
+│   ├── capabilities.py   what works here, and why not when it doesn't
+│   ├── input/            pointer + keyboard: XTest, ydotool/wtype, CoreGraphics
+│   ├── screen/           screenshots (mss / grim / scrot / screencapture) + OCR
+│   ├── windows/          window list/focus/close: EWMH, sway, KDE, System Events
+│   ├── apps/             .desktop reader, .app bundles, launching
+│   ├── startup.py        XDG autostart, systemd --user units, LaunchAgents
+│   ├── audio.py          volume + media keys
+│   ├── power.py          lock, sleep, brightness
+│   ├── notify.py         desktop notifications
+│   ├── cleanup.py        temp-file cleanup
+│   ├── compat/           drop-in modules for ultron.server.*
+│   ├── activation.py     installs the compat modules under their upstream names
+│   └── doctor.py         `ultron-unix-doctor`
+├── tests/                149 hermetic tests (no display, no helper binaries needed)
+├── tools/parity_report.py  inventories every Windows touchpoint in src/
+├── install/              install.sh, .desktop, systemd unit, LaunchAgent, uninstall
+├── docs/                 per-platform setup and troubleshooting
+└── PARITY.md             what is ported, what is next, and the deviations
+```
+
+## Install
+
+Requirements: Python 3.11+ (`python3 --version`), plus the helper commands for
+the features you want — `ultron-unix-doctor` lists exactly which are missing.
+
+```bash
+cd port
+python3 -m pip install -e .        # the platform layer itself
+ultron-unix-doctor                 # what works on this machine, and why not
+./install/install.sh               # autostart entry + doctor check
+```
+
+Then start Ultron with the ported layer active:
+
+```bash
+ultron-unix serve          # same argv as `ultron serve`
+ultron-unix doctor         # platform report
+```
+
+`ultron-unix` activates the port, then hands over to the upstream CLI, so every
+other Ultron command works exactly as documented in the main README.
+
+### Helper commands
+
+| Feature | Linux (Debian/Ubuntu) | Linux (Fedora/Arch) | macOS |
+|---|---|---|---|
+| Window list / focus | `wmctrl`, `xdotool` (X11) | same | built in (`osascript`) |
+| Windows on Wayland | `swaymsg` (sway/i3), `kdotool` (KDE) | same | — |
+| Pointer + typing on Wayland | `ydotool`, `wtype` | same | — |
+| Screenshots | `mss` (pip) or `grim` / `scrot` | same | built in |
+| Reading words on screen | `tesseract-ocr` | `tesseract` | `brew install tesseract` |
+| Volume / media | `pactl` (or `wpctl`), `playerctl` | same | built in |
+| Brightness | `brightnessctl` or `light` | same | `brew install brightness` |
+| Lock screen | `loginctl` or `xdg-screensaver` | same | built in |
+| Notifications | `notify-send` | same | built in |
+| Startup apps | XDG autostart, `systemctl --user` | same | LaunchAgents |
+| Element tree (`desktop_elements`) | `python3-pyatspi` | `python3-pyatspi` | Accessibility permission |
+
+Nothing is mandatory: a missing tool removes one capability, with a reason, and
+everything else keeps working.
+
+## Two ways to use it
+
+**1. Replace the modules at runtime** (what `ultron-unix` does):
+
+```python
+from ultron_unix import activate
+
+activate()   # ultron.server.pc_control now resolves to the ported one
+
+from ultron.server import pc_control
+pc_control.run("open_app", {"name": "Firefox"}, "open firefox")
+```
+
+**2. Import the ported modules directly:**
+
+```python
+from ultron_unix.compat import pc_control
+pc_control.run("system_status", {}, "")
+```
+
+Ported modules keep their upstream names (`TOOLS`, `NAMES`, `run`, `execute`,
+`ocr`, `find`, `asks_for_secret`, `start`, `usage`), which
+`tools/parity_report.py` and `tests/test_parity.py` enforce.
+
+## What changed, conceptually
+
+| Windows | Linux | macOS |
+|---|---|---|
+| `user32`, `SendInput` | XTest (libX11, ctypes) | `CGEventPost` (CoreGraphics, ctypes) |
+| UI Automation tree | AT-SPI2 over D-Bus | `AXUIElement` / System Events |
+| Start Menu `.lnk` | freedesktop `.desktop` files | `*.app` bundles + Info.plist |
+| `winreg` Run / StartupApproved | XDG autostart + `systemctl --user` | `LaunchAgents` plists |
+| Windows OCR (PowerShell) | `tesseract` | `tesseract` |
+| GDI screenshot | `mss`, `grim`, `scrot` | `screencapture` |
+| WASAPI volume (pycaw) | `pactl` / `wpctl` / `amixer` | `osascript` |
+| services / Task Scheduler | `systemd --user`, `.desktop` autostart | `launchd` agents |
+
+## Sessions and their limits
+
+Honest limits are part of the port, not a surprise later:
+
+- **Wayland** gives no protocol for warping the pointer or reading its position.
+  Pilot therefore clicks **by element** (AT-SPI) instead of by coordinate, and
+  `input.absolute_pointer` is reported as unavailable. Where `kdotool` (KDE) or
+  `ydotool` is installed, coordinate input works.
+- **macOS** needs **Accessibility** permission for clicking/typing and
+  **Screen Recording** for screenshots. Without them the doctor says exactly
+  which one is missing; nothing fails silently.
+- **GNOME on Wayland** does not let other apps enumerate windows. Focus and
+  clicks work through accessibility and app activation, but the window list is
+  empty; KDE and sway expose it fully.
+- **Headless** (SSH, containers): no display features, but the server, memory,
+  engines, tools and CLI all still work.
+
+## Tests
+
+```bash
+cd port
+python3 -m pytest            # no display, no helper binaries required
+python3 tools/parity_report.py --strict   # exits 1 while a Windows module is unported
+```
+
+The suite fakes the shell (`FakeShell`), the session (`desktop_env`) and the
+window manager (`RecordingWindows`), so it runs identically in CI on Linux and
+macOS without an X server, a Wayland compositor, or a Mac.
+
+## Continuing the port
+
+`PARITY.md` is the live checklist and `tools/parity_report.py --strict` is the
+gate. The remaining Windows-bound modules, in dependency order:
+
+1. `ultron/server/desktop_control.py` — the element tree (`desktop_elements`,
+   `desktop_click`, `desktop_type`) on AT-SPI2 and AXUIElement. The pointer and
+   keyboard halves already exist in `ultron_unix.input`.
+2. `ultron/server/pilot_mode.py` — Pilot's loop and its portable stop signal.
+3. `ultron/ultron_desktop.py` — tray icon, orb overlay, HUD focus/float.
+4. `ultron/launcher.py` — `start-ultron.sh` with the same pre-flight checks.
+5. `ultron/server/assistant_tools.py`, `ultron/server/browser_control.py` —
+   media/brightness/lock and browser window probing through the ported modules.

@@ -1,0 +1,61 @@
+"""activate()/deactivate() swap modules without touching src/ultron."""
+
+from __future__ import annotations
+
+import sys
+
+import pytest
+
+from ultron_unix import activation
+
+pytest.importorskip("ultron.server.pc_control", reason="the Ultron source tree is not on sys.path")
+
+
+@pytest.fixture(autouse=True)
+def _clean():
+    activation.deactivate()
+    yield
+    activation.deactivate()
+
+
+def test_activate_rebinds_sys_modules_and_the_package_attribute():
+    import ultron.server.pc_control as upstream  # noqa: F401 - import for side effects
+
+    import ultron_unix.compat.pc_control as ported
+
+    swapped = activation.activate(only=["ultron.server.pc_control"], force=True)
+
+    assert swapped == ["ultron.server.pc_control"]
+    assert sys.modules["ultron.server.pc_control"] is ported
+    from ultron.server import pc_control as via_package
+
+    assert via_package is ported
+    # The ported module is the one that runs, and it answers real calls.
+    assert ported.run("system_status", {}, "")["ram_used_pct"] >= 0
+
+
+def test_deactivate_restores_the_original_module():
+    activation.activate(only=["ultron.server.pc_control"], force=True)
+    assert activation.active() == ["ultron.server.pc_control"]
+
+    activation.deactivate()
+
+    assert activation.active() == []
+    import ultron.server.pc_control as restored
+
+    assert "ultron_unix" not in restored.__name__
+
+
+def test_check_reports_reachability():
+    report = activation.check()
+    entry = report["ultron.server.pc_control"]
+    assert entry["replacement"] == "ultron_unix.compat.pc_control"
+    assert entry["upstream_importable"] is True
+    assert entry["active"] is False
+
+
+def test_activating_twice_is_idempotent():
+    first = activation.activate(only=["ultron.server.screen_text"], force=True)
+    second = activation.activate(only=["ultron.server.screen_text"])
+    assert first == ["ultron.server.screen_text"]
+    assert second == []
