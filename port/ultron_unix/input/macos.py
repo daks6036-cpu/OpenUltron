@@ -33,5 +33,8 @@ class MacBackend(InputBackend):
     def press(self, combo: str) -> None:
         quartz.press_combo(combo)
 
+    def key_down(self, key: str) -> bool | None:
+        return quartz.held(key)
+
     def type_text(self, text: str) -> None:
         quartz.type_text(text)

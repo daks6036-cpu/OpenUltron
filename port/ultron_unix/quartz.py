@@ -290,6 +290,14 @@ def keycode(key: str) -> int:
     raise PlatformError(f"no macOS keycode for {key!r}")
 
 
+def held(name: str) -> bool:
+    """Is the key down right now? CGEventSourceKeyState reads the session state."""
+    lib = _cg()
+    lib.CGEventSourceKeyState.argtypes = [ctypes.c_int, ctypes.c_ushort]
+    lib.CGEventSourceKeyState.restype = ctypes.c_bool
+    return bool(lib.CGEventSourceKeyState(0, keycode(name)))
+
+
 def key(key: str, *, flags: int = 0) -> None:
     """Press and release one key, optionally with modifier flags held."""
     lib = _cg()

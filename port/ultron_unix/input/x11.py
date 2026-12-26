@@ -48,6 +48,9 @@ class X11Backend(InputBackend):
     def press(self, combo: str) -> None:
         xlib.press_combo(combo)
 
+    def key_down(self, key: str) -> bool | None:
+        return xlib.held(key)
+
     def type_text(self, text: str) -> None:
         """ASCII through the keyboard mapping; anything else via clipboard paste."""
         if text.isascii():

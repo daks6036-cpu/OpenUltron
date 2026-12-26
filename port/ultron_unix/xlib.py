@@ -133,6 +133,7 @@ def _x11() -> Any:
     lib.XStringToKeysym.restype = ctypes.c_ulong
     lib.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
     lib.XKeysymToKeycode.restype = ctypes.c_ubyte
+    lib.XQueryKeymap.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
     lib.XFlush.argtypes = [ctypes.c_void_p]
     lib.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
     lib.XQueryPointer.argtypes = [
@@ -294,6 +295,16 @@ def keycode(keysym: str) -> int:
     if not code:
         raise PlatformError(f"no keycode for {keysym!r}")
     return int(code)
+
+
+def held(key: str) -> bool:
+    """Is *key* (by name, e.g. 'Escape') down right now? XQueryKeymap reads it."""
+    name, _shift = keysym_name(key)
+    code = keycode(name)
+    mask = (ctypes.c_char * 32)()
+    _x11().XQueryKeymap(display(), mask)
+    raw = bytes(mask)
+    return bool(raw[code // 8] & (1 << (code % 8)))
 
 
 def key_event(code: int, *, press: bool) -> None:

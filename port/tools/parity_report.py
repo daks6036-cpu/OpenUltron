@@ -234,10 +234,12 @@ TOUCHPOINTS: list[Touchpoint] = [
     ),
     Touchpoint(
         "ultron/server/pilot_mode.py",
-        PLANNED,
+        PORTED,
         "ultron_unix.compat.pilot_mode",
-        "ctypes cursor hook and Esc watcher -> pointer polling through ultron_unix.input, portable HALT",
-        ["run", "set_on", "active", "is_a_request", "parse"],
+        "same command language, state and stop rules; the ctypes Esc watcher and cursor hook "
+        "-> input.key_down (X11 XQueryKeymap / macOS CGEventSourceKeyState) plus pointer-move "
+        "and the HUD stop switch (Wayland has no global key watch, and says so)",
+        ["STATE", "ROUNDS", "PROMPT", "parse", "set_on", "active", "is_a_request", "run"],
     ),
     Touchpoint(
         "ultron/ultron_desktop.py",

@@ -15,6 +15,7 @@ __all__ = [
     "backend",
     "click",
     "drag",
+    "key_down",
     "move",
     "position",
     "press",
@@ -73,6 +74,11 @@ def click(
 
 def scroll(steps: int, *, x: int | None = None, y: int | None = None) -> None:
     backend().scroll(steps, x=x, y=y)
+
+
+def key_down(key: str) -> bool | None:
+    """Is *key* held right now? None where the platform cannot tell."""
+    return backend().key_down(key)
 
 
 def scroll_horizontal(steps: int, *, x: int | None = None, y: int | None = None) -> None:

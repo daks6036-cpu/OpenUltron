@@ -12,5 +12,6 @@ __all__ = [
     "assistant_tools",
     "desktop_control",
     "pc_control",
+    "pilot_mode",
     "screen_text",
 ]

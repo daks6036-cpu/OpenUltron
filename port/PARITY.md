@@ -9,8 +9,8 @@ is kept honest by two things that run in CI:
 * `tests/test_parity.py` — asserts every ported module keeps the upstream public
   names and call signatures.
 
-As of this commit: **7 ported**, **0 in progress**,
-**2 next**, **21 already portable** of the Windows-bound modules,
+As of this commit: **8 ported**, **0 in progress**,
+**1 next**, **21 already portable** of the Windows-bound modules,
 plus **16 hosting surfaces** for running the same code headless on a server.
 
 ## Module map
@@ -21,7 +21,7 @@ plus **16 hosting surfaces** for running the same code headless on a server.
 | `ultron/server/screen_text.py` | ported | `ultron_unix.compat.screen_text` | Windows OcrEngine over PowerShell -> tesseract TSV, same [word, x, y, w, h] output |
 | `ultron/server/app_tracker.py` | ported | `ultron_unix.compat.app_tracker` | user32 foreground window + GetLastInputInfo -> window backend + XScreenSaver/IOHIDSystem idle |
 | `ultron/server/desktop_control.py` | ported | `ultron_unix.compat.desktop_control` | same 7 tools and confirm envelopes; UI Automation -> AT-SPI2 on Linux plus an OCR-word fallback (macOS, Wayland, apps with no tree); pointer/keys/drag -> ultron_unix.input |
-| `ultron/server/pilot_mode.py` | next | `ultron_unix.compat.pilot_mode` | ctypes cursor hook and Esc watcher -> pointer polling through ultron_unix.input, portable HALT |
+| `ultron/server/pilot_mode.py` | ported | `ultron_unix.compat.pilot_mode` | same commands, state and stop rules; Esc watcher -> input.key_down (X11/macOS) plus pointer-move and the HUD stop switch; no floating overlay off Windows, the HUD shows the same state |
 | `ultron/ultron_desktop.py` | ported | `ultron_unix.tray` | tray icon, window and winreg autostart -> pystray/Pillow, the browser, XDG autostart or a LaunchAgent; headless reports the reason and points at `server run` |
 | `ultron/launcher.py` | ported | `ultron_unix.launcher` | Start Ultron.cmd console launcher and .lnk shortcuts -> `start-ultron` with the same checks, log following and exit codes; shortcuts become `.desktop` entries |
 | `ultron/server/assistant_tools.py` | ported | `ultron_unix.compat.assistant_tools` | same 18 tools and confirm envelopes; keybd_event media keys -> playerctl/osascript, LockWorkStation -> logind, KnownFolders -> xdg-user-dir |

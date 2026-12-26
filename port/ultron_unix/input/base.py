@@ -58,6 +58,10 @@ class InputBackend(ABC):
     def type_text(self, text: str) -> None:
         """Type *text* into the focused window."""
 
+    def key_down(self, key: str) -> bool | None:
+        """Whether *key* is held right now; None when the backend cannot tell."""
+        return None
+
     def supports_absolute_pointer(self) -> bool:
         """False on Wayland, where the pointer cannot be warped to a point."""
         return True
@@ -99,6 +103,10 @@ class RecordingBackend(InputBackend):
 
     def type_text(self, text: str) -> None:
         self._record("type_text", text)
+
+    def key_down(self, key: str) -> bool | None:
+        """Whether *key* is held right now; None when the backend cannot tell."""
+        return None
 
     def supports_absolute_pointer(self) -> bool:
         return True

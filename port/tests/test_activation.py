@@ -91,3 +91,16 @@ def test_desktop_control_is_activated_and_keeps_the_shared_state():
     assert via_package.CURSOR["state"] == "idle"
     assert via_package.HALT() is False
     assert callable(via_package.focus)
+
+
+def test_pilot_mode_is_activated_and_keeps_the_hud_surface():
+    import ultron_unix.compat.pilot_mode as ported
+
+    swapped = activation.activate(only=["ultron.server.pilot_mode"], force=True)
+    assert swapped == ["ultron.server.pilot_mode"]
+    from ultron.server import pilot_mode as via_package
+
+    assert via_package is ported
+    assert set(via_package.STATE) == {"on", "at", "status", "step", "since", "took"}
+    assert via_package.parse('click "Save"')[0] == "click"
+    assert via_package.is_a_request("open the calculator") is True
