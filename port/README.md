@@ -32,7 +32,8 @@ port/
 ├── tests/                hermetic tests: platform layer + hosting layer
 ├── tools/parity_report.py  inventories every Windows touchpoint in src/
 ├── install/              install.sh, .desktop, systemd unit, LaunchAgent, uninstall
-├── deploy/server/        systemd unit, nginx, Caddy, Dockerfile, compose, installer
+├── deploy/server/        systemd unit, launchd agent, nginx, Caddy, Dockerfile,
+│                         compose, installer
 ├── docs/                 per-platform setup, plus docs/server.md for hosting
 └── PARITY.md             what is ported, what is next, and the deviations
 ```
@@ -93,10 +94,24 @@ ultron-unix server check                       # every problem names its fix
 ultron-unix server run --trust-proxy           # behind nginx/Caddy
 ```
 
-`port/deploy/server/` carries the unit file, nginx and Caddy configs, a non-root
-Dockerfile, compose file and an idempotent installer (`--dry-run` supported).
-`port/docs/server.md` is the operator guide: TLS, key rotation, health checks,
-troubleshooting and a pre-exposure checklist.
+`port/deploy/server/` carries the unit file, the launchd agent, nginx and Caddy
+configs, a non-root Dockerfile, compose file and an idempotent installer
+(`--dry-run` supported). `port/docs/server.md` is the operator guide: TLS, key
+rotation, health checks, troubleshooting and a pre-exposure checklist.
+
+### So it cannot expire
+
+```bash
+ultron-unix server run --restart always --trust-proxy   # no service manager needed
+```
+
+`--restart` keeps the server up in both ways it can go down: the process dying
+(restart, with backoff) and the process staying alive while its socket stops
+answering (`/healthz` polled every `--health-interval`, restarted after
+`--health-misses` misses). The shipped systemd unit (`Restart=always`) and the
+macOS LaunchAgent (`KeepAlive`) do the first half themselves and run the
+supervisor for the second. `docs/server.md` has the details, the flags and what
+the log says when it happens.
 
 Nothing here is a second implementation of Ultron: `create_app()` and
 `run_server()` are patched for the duration of a run, so routes, auth, agents,
@@ -126,12 +141,19 @@ Ported modules keep their upstream names (`TOOLS`, `NAMES`, `run`, `execute`,
 `ocr`, `find`, `asks_for_secret`, `start`, `usage`), which
 `tools/parity_report.py` and `tests/test_parity.py` enforce.
 
+## Status
+
+Every Windows-bound module the parity scanner finds in `src/ultron` is ported:
+`python3 tools/parity_report.py --strict` exits **0** (9 ported, 0 in progress,
+0 planned, 21 already portable), and all 17 hosting surfaces for the headless
+server are in place. `PARITY.md` is generated from the same report.
+
 ## What changed, conceptually
 
 | Windows | Linux | macOS |
 |---|---|---|
 | `user32`, `SendInput` | XTest (libX11, ctypes) | `CGEventPost` (CoreGraphics, ctypes) |
-| UI Automation tree | AT-SPI2 over D-Bus | `AXUIElement` / System Events |
+| UI Automation tree | AT-SPI2 over D-Bus, OCR-word fallback | OCR-word fallback (no AT-SPI) |
 | Start Menu `.lnk` | freedesktop `.desktop` files | `*.app` bundles + Info.plist |
 | `winreg` Run / StartupApproved | XDG autostart + `systemctl --user` | `LaunchAgents` plists |
 | Windows OCR (PowerShell) | `tesseract` | `tesseract` |
@@ -171,13 +193,12 @@ macOS without an X server, a Wayland compositor, or a Mac.
 ## Continuing the port
 
 `PARITY.md` is the live checklist and `tools/parity_report.py --strict` is the
-gate. The remaining Windows-bound modules, in dependency order:
+gate; there is nothing left in it to port. Keeping it that way:
 
-1. `ultron/server/desktop_control.py` — the element tree (`desktop_elements`,
-   `desktop_click`, `desktop_type`) on AT-SPI2 and AXUIElement. The pointer and
-   keyboard halves already exist in `ultron_unix.input`.
-2. `ultron/server/pilot_mode.py` — Pilot's loop and its portable stop signal.
-3. `ultron/ultron_desktop.py` — tray icon, orb overlay, HUD focus/float.
-4. `ultron/launcher.py` — `start-ultron.sh` with the same pre-flight checks.
-5. `ultron/server/assistant_tools.py`, `ultron/server/browser_control.py` —
-   media/brightness/lock and browser window probing through the ported modules.
+1. A new Windows API in `src/ultron` makes `--strict` fail until it is ported
+   and its row says so — that is the whole gate.
+2. Porting order follows the scanner, not a wish list: the row's `api` list is
+   what the rest of Ultron imports, so the replacement has to keep it.
+3. Anything genuinely impossible headless gets a fallback that still works
+   (OCR instead of AT-SPI, headless browser instead of a window, a spoken
+   sentence instead of an exception) and says which one ran.
