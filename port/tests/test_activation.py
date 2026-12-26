@@ -104,3 +104,15 @@ def test_pilot_mode_is_activated_and_keeps_the_hud_surface():
     assert set(via_package.STATE) == {"on", "at", "status", "step", "since", "took"}
     assert via_package.parse('click "Save"')[0] == "click"
     assert via_package.is_a_request("open the calculator") is True
+
+
+def test_browser_control_is_activated_and_keeps_its_tools():
+    import ultron_unix.compat.browser_control as ported
+
+    swapped = activation.activate(only=["ultron.server.browser_control"], force=True)
+    assert swapped == ["ultron.server.browser_control"]
+    from ultron.server import browser_control as via_package
+
+    assert via_package is ported
+    assert len(via_package.TOOLS) == 6
+    assert via_package.PROFILE_DIR.name == "browser-profile"

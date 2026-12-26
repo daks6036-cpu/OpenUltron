@@ -268,10 +268,12 @@ TOUCHPOINTS: list[Touchpoint] = [
     ),
     Touchpoint(
         "ultron/server/browser_control.py",
-        PLANNED,
+        PORTED,
         "ultron_unix.compat.browser_control",
-        "user32 window probing and uiautomation -> window backend plus AT-SPI/AX element tree",
-        ["TOOLS", "NAMES", "run"],
+        "same 6 browser_* tools, gates and profile; Edge if installed else Brave -> Chrome/"
+        "Chromium/Brave/Edge discovery or Playwright's Chromium, headless when there is no "
+        "display; window lookup -> ultron_unix.windows, F12 prompt -> desktop_control clicks",
+        ["TOOLS", "NAMES", "run", "execute", "PROFILE_DIR"],
     ),
     # --- reviewed: already platform-guarded, nothing to port ----------------
     Touchpoint(

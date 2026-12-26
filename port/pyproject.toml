@@ -23,6 +23,10 @@ tray = ["pystray>=0.19", "pillow>=10.0"]
 # Screenshot capture. Falls back to grim/scrot/gnome-screenshot/screencapture
 # binaries when mss is absent, so this is an optimisation, not a requirement.
 screen = ["mss>=9.0", "pillow>=10.0"]
+# Ultron's own browser (browser_open/read/click/type). Chromium itself comes from
+# `playwright install chromium`; Brave/Chrome/Edge already on the box are used
+# instead when present (ULTRON_BROWSER_BINARY overrides).
+browser = ["playwright>=1.40"]
 # Element trees (desktop_elements). The AT-SPI bindings are distro packages
 # (apt install python3-pyatspi / dnf install python3-pyatspi), so there is
 # deliberately no pip extra for them.

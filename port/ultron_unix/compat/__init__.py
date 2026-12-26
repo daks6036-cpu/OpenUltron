@@ -10,6 +10,7 @@ from __future__ import annotations
 __all__ = [
     "app_tracker",
     "assistant_tools",
+    "browser_control",
     "desktop_control",
     "pc_control",
     "pilot_mode",

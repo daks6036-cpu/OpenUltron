@@ -9,8 +9,8 @@ is kept honest by two things that run in CI:
 * `tests/test_parity.py` — asserts every ported module keeps the upstream public
   names and call signatures.
 
-As of this commit: **8 ported**, **0 in progress**,
-**1 next**, **21 already portable** of the Windows-bound modules,
+As of this commit: **9 ported**, **0 in progress**,
+**0 next**, **21 already portable** of the Windows-bound modules,
 plus **16 hosting surfaces** for running the same code headless on a server.
 
 ## Module map
@@ -25,7 +25,7 @@ plus **16 hosting surfaces** for running the same code headless on a server.
 | `ultron/ultron_desktop.py` | ported | `ultron_unix.tray` | tray icon, window and winreg autostart -> pystray/Pillow, the browser, XDG autostart or a LaunchAgent; headless reports the reason and points at `server run` |
 | `ultron/launcher.py` | ported | `ultron_unix.launcher` | Start Ultron.cmd console launcher and .lnk shortcuts -> `start-ultron` with the same checks, log following and exit codes; shortcuts become `.desktop` entries |
 | `ultron/server/assistant_tools.py` | ported | `ultron_unix.compat.assistant_tools` | same 18 tools and confirm envelopes; keybd_event media keys -> playerctl/osascript, LockWorkStation -> logind, KnownFolders -> xdg-user-dir |
-| `ultron/server/browser_control.py` | next | `ultron_unix.compat.browser_control` | user32 window probing and uiautomation -> window backend plus AT-SPI/AX element tree |
+| `ultron/server/browser_control.py` | ported | `ultron_unix.compat.browser_control` | same 6 tools, gates and separate profile; Edge/Brave -> Chrome/Chromium/Brave/Edge discovery or Playwright's Chromium, headless with no display |
 | `ultron/cli/daemon_cmd.py` | no port needed | — | msvcrt/fcntl lock already split on os.name; has _linux_process_identity |
 | `ultron/cli/gui_cmd.py` | no port needed | — | .venv/bin vs Scripts and netstat/-p tcp already branched per platform |
 | `ultron/cli/_screen.py` | no port needed | — | PowerShell on Windows, mss/Pillow elsewhere; routing it through ultron_unix.screen is a later cleanup |
