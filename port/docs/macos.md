@@ -51,3 +51,19 @@ matches win over partial ones, so `Codex` never opens `CodexBar`.
 | `osascript` "not authorized" | automation consent denied | allow the prompt, or re-add the app |
 | Volume/media says nothing is playing | no Music/Spotify running | start one, or use `playerctl`-style apps later |
 | `oreport` shows `windows.enumerate` yes but no windows | System Events blocked | Accessibility permission covers this too |
+
+## Serving it to other machines
+
+Both platforms run the same headless server: FastAPI, WebSocket streaming and the
+built web UI over HTTPS with an API key, as a systemd unit or a container.
+
+```bash
+python3 -m pip install -e './port[server]'
+ultron-unix server init && ultron-unix server check
+ultron-unix server run --trust-proxy
+```
+
+The full guide — TLS with nginx/Caddy, key rotation, health endpoints, Docker
+compose, troubleshooting — is [`server.md`](server.md). Desktop features on a
+headless box report themselves unavailable rather than failing; `GET
+/api/platform` returns that matrix.

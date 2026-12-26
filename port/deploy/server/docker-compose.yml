@@ -1,0 +1,107 @@
+# Ultron server behind Caddy (automatic HTTPS), both non-root and read-only.
+#
+#   cp ultron.env.example .env      # set ULTRON_DOMAIN and the model endpoint
+#   mkdir -p secrets && ultron-unix server key --write \
+#       && install -m 600 api-key secrets/ultron-api-key
+#   docker compose up -d
+#
+# Without a domain, publish 127.0.0.1:8000 only and put your own proxy in front.
+
+name: ultron
+
+services:
+  ultron:
+    build:
+      context: ../../..
+      dockerfile: port/deploy/server/Dockerfile
+    image: ultron-server:local
+    restart: unless-stopped
+    user: "10001:10001"
+    environment:
+      ULTRON_SERVER_HOST: 0.0.0.0
+      ULTRON_SERVER_PORT: "8000"
+      ULTRON_SERVER_TRUST_PROXY: "1"
+      ULTRON_SERVER_TRUSTED_PROXIES: "127.0.0.1,::1,172.16.0.0/12"
+      ULTRON_SERVER_ALLOWED_ORIGINS: ${ULTRON_PUBLIC_URL:-https://ultron.example.com}
+      ULTRON_SERVER_FRONTEND_DIR: /app/frontend
+      ULTRON_SERVER_RATE_LIMIT_RPS: ${ULTRON_RATE_LIMIT_RPS:-20}
+      ULTRON_SERVER_RATE_BURST: ${ULTRON_RATE_BURST:-40}
+      ULTRON_SERVER_MAX_BODY_MB: ${ULTRON_MAX_BODY_MB:-25}
+      OLLAMA_HOST: ${OLLAMA_HOST:-http://ollama:11434}
+    volumes:
+      # Read-only secret mount: the key never lands in the image or the env of
+      # `docker inspect` (--env-file would show it).
+      - ./secrets/ultron-api-key:/run/secrets/ultron-api-key:ro
+      - ultron-data:/data
+      - ultron-config:/config
+    secrets:
+      - ultron-api-key
+    expose:
+      - "8000"
+    ports:
+      # Loopback only: Caddy owns 80/443. Comment out to keep it fully internal.
+      - "127.0.0.1:8000:8000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    stop_grace_period: 45s
+    depends_on:
+      ollama:
+        required: false
+    deploy:
+      resources:
+        limits:
+          memory: 4g
+        reservations:
+          memory: 512m
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    profiles: ["proxy"]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      ULTRON_DOMAIN: ${ULTRON_DOMAIN:-ultron.example.com}
+      ULTRON_UPSTREAM: ultron:8000
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      ultron:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+
+  # Optional local model host. Remove if you point at a cloud provider.
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    profiles: ["models"]
+    volumes:
+      - ollama-models:/root/.ollama
+    # No ports: only reachable from the compose network.
+
+volumes:
+  ultron-data:
+  ultron-config:
+  caddy-data:
+  caddy-config:
+  ollama-models:
+
+secrets:
+  ultron-api-key:
+    file: ./secrets/ultron-api-key

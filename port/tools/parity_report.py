@@ -52,6 +52,22 @@ WINDOWS_MARKERS = re.compile(
 
 
 @dataclass
+class Surface:
+    """A hosting capability the port adds on top of the upstream modules.
+
+    The module map below is about *replacing* Windows code. This list is about
+    *surrounding* the real app for a headless server: each row names where the
+    behaviour lives and the test that would notice if it disappeared.
+    """
+
+    name: str
+    status: str
+    owner: str  # dotted module, or a repo-relative path
+    evidence: str  # repo-relative test module
+    note: str = ""
+
+
+@dataclass
 class Touchpoint:
     """One upstream file plus what the port does about it."""
 
@@ -61,6 +77,125 @@ class Touchpoint:
     note: str = ""
     api: list[str] = field(default_factory=list)
 
+
+SURFACE_PORTED = "ported"
+
+# Hosting surface added in the server layer. Verified by
+# ``tests/test_parity.py::test_hosting_surfaces_are_where_the_manifest_says``.
+SURFACES: list[Surface] = [
+    Surface(
+        "bind, TLS and proxy policy",
+        SURFACE_PORTED,
+        "ultron_unix.host.settings",
+        "port/tests/test_host_settings.py",
+        "refuses keyless or plaintext public binds before a socket opens; flags > env > toml",
+    ),
+    Surface(
+        "API key storage and rotation",
+        SURFACE_PORTED,
+        "ultron_unix.host.secrets",
+        "port/tests/test_host_secrets.py",
+        "0600 file, 256-bit key, fingerprint-only logging, constant-time compare",
+    ),
+    Surface(
+        "headers, request ids, rate and body limits",
+        SURFACE_PORTED,
+        "ultron_unix.host.middleware",
+        "port/tests/test_host_middleware.py",
+        "pure-ASGI middleware so streams pass through; 429 + Retry-After, 413 on chunked bodies",
+    ),
+    Surface(
+        "liveness, readiness and platform report",
+        SURFACE_PORTED,
+        "ultron_unix.host.routes",
+        "port/tests/test_host_middleware.py",
+        "/healthz and /readyz stay unauthenticated and model-free; /api/platform is keyed",
+    ),
+    Surface(
+        "built web UI with SPA fallback",
+        SURFACE_PORTED,
+        "ultron_unix.host.static",
+        "port/tests/test_host_middleware.py",
+        "hashed assets immutable, index.html no-store, deep links served, missing assets 404",
+    ),
+    Surface(
+        "preflight checks",
+        SURFACE_PORTED,
+        "ultron_unix.host.probe",
+        "port/tests/test_host_probe.py",
+        "every failure names its fix; run before start and by ExecStartPre",
+    ),
+    Surface(
+        "server command line",
+        SURFACE_PORTED,
+        "ultron_unix.host.cli",
+        "port/tests/test_host_cli.py",
+        "init | check | run | key | env, reachable as `ultron-unix server ...`",
+    ),
+    Surface(
+        "uvicorn runner and graceful stop",
+        SURFACE_PORTED,
+        "ultron_unix.host.runner",
+        "port/tests/test_host_runner.py",
+        "TLS, forwarded-header trust, timeouts, SIGTERM drain, pid file",
+    ),
+    Surface(
+        "wrapping upstream create_app/run_server",
+        SURFACE_PORTED,
+        "ultron_unix.host.hardening",
+        "port/tests/test_host_runner.py",
+        "patched for the duration of a run and restored, so the real app stays the app",
+    ),
+    Surface(
+        "headless capability reporting",
+        SURFACE_PORTED,
+        "ultron_unix.capabilities",
+        "port/tests/test_capabilities.py",
+        "desktop-only features report unavailable instead of raising",
+    ),
+    Surface(
+        "systemd unit",
+        SURFACE_PORTED,
+        "port/deploy/server/ultron-server.service",
+        "port/tests/test_host_deploy.py",
+        "non-root, ProtectSystem=strict, empty capability set, ExecStartPre check",
+    ),
+    Surface(
+        "nginx TLS termination",
+        SURFACE_PORTED,
+        "port/deploy/server/nginx.conf",
+        "port/tests/test_host_deploy.py",
+        "TLS 1.2/1.3, HSTS, limit_req, WebSocket upgrade map, buffering off",
+    ),
+    Surface(
+        "Caddy automatic HTTPS",
+        SURFACE_PORTED,
+        "port/deploy/server/Caddyfile",
+        "port/tests/test_host_deploy.py",
+        "certificates, HTTP/3, unbuffered streaming, X-Forwarded-Proto from the proxy only",
+    ),
+    Surface(
+        "non-root container",
+        SURFACE_PORTED,
+        "port/deploy/server/Dockerfile",
+        "port/tests/test_host_deploy.py",
+        "uid 10001, /healthz healthcheck, read-only compose with dropped capabilities",
+    ),
+    Surface(
+        "installer and uninstaller",
+        SURFACE_PORTED,
+        "port/deploy/server/install-server.sh",
+        "port/tests/test_host_deploy.py",
+        "idempotent, --dry-run, keeps the key out of the env file",
+    ),
+    Surface(
+        "operator documentation",
+        SURFACE_PORTED,
+        "port/docs/server.md",
+        "port/tests/test_host_deploy.py",
+        "install, configure, proxy, operate, troubleshoot, security checklist",
+    ),
+]
 
 # Every file the scanner finds must be listed here. `api` names are the symbols
 # other Ultron modules import from it, which the replacement must also expose.
@@ -304,6 +439,37 @@ def check_api(touchpoint: Touchpoint) -> dict[str, object]:
     }
 
 
+def _surface_target_exists(owner: str) -> bool:
+    """True when the owner is an importable module or an existing repo file."""
+    if "/" in owner or owner.endswith((".py", ".conf", ".service", ".yml", ".md", ".sh")):
+        return (PORT_ROOT.parent / owner).exists()
+    try:
+        load(owner)
+        return True
+    except Exception:
+        return False
+
+
+def surface_rows() -> list[dict[str, object]]:
+    """Hosting surface with its evidence, plus whether both still exist."""
+    rows: list[dict[str, object]] = []
+    for surface in SURFACES:
+        owner_ok = _surface_target_exists(surface.owner)
+        evidence_ok = (PORT_ROOT.parent / surface.evidence).exists()
+        rows.append(
+            {
+                "name": surface.name,
+                "status": surface.status,
+                "owner": surface.owner,
+                "evidence": surface.evidence,
+                "note": surface.note,
+                "owner_ok": owner_ok,
+                "evidence_ok": evidence_ok,
+            }
+        )
+    return rows
+
+
 def report() -> dict[str, object]:
     """Full parity report, including any unlisted touchpoint."""
     listed = {touchpoint.path for touchpoint in TOUCHPOINTS}
@@ -333,6 +499,7 @@ def report() -> dict[str, object]:
         ],
         "unlisted": sorted(path for path in scanned if path not in listed),
         "scanned": len(scanned),
+        "surfaces": surface_rows(),
     }
 
 
@@ -373,6 +540,13 @@ def render(data: dict[str, object]) -> str:
     if data["unlisted"]:
         lines += ["", "Not covered by the manifest (add them to TOUCHPOINTS):"]
         lines += [f"  {path}" for path in data["unlisted"]]
+    surfaces = data.get("surfaces") or []
+    if surfaces:
+        lines += ["", "Hosting surface (headless server):"]
+        for row in surfaces:
+            mark = "[done]" if row["owner_ok"] and row["evidence_ok"] else "[gap ]"
+            lines.append(f"{mark} {row['name']}")
+            lines.append(f"         -> {row['owner']}  ({row['evidence']})")
     return "\n".join(lines)
 
 
@@ -391,6 +565,10 @@ def main(argv: list[str] | None = None) -> int:
             bool(data["unlisted"])
             or bool(data["unported_windows_api"])
             or any(touchpoint["api"].get("missing") for touchpoint in data["touchpoints"])
+            or any(
+                not row["owner_ok"] or not row["evidence_ok"]
+                for row in data.get("surfaces") or []
+            )
         )
         return 1 if gaps else 0
     return 0

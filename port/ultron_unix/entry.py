@@ -2,6 +2,7 @@
 
 ultron-unix serve          # same argv as `ultron serve`, ported layer active
 ultron-unix doctor         # platform report
+ultron-unix server run     # hardened server deployment (docs/server.md)
 """
 
 from __future__ import annotations
@@ -11,6 +12,10 @@ import sys
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    if args and args[0] == "server":
+        from ultron_unix.host import cli as server_cli
+
+        return server_cli.main(args[1:])
     if args and args[0] in {"doctor", "platform"}:
         from ultron_unix import doctor
 

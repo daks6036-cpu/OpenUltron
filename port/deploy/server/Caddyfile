@@ -1,0 +1,68 @@
+# Ultron behind Caddy: automatic Let's Encrypt certificates, HTTP/2 + h3,
+# WebSocket upgrades passed through untouched (Caddy does not need an explicit
+# Upgrade config, unlike nginx).
+#
+#   ULTRON_DOMAIN=ultron.example.com docker compose --profile proxy up -d
+#
+# Caddy also renews and reloads without dropping live streams.
+
+{
+	email {$ACME_EMAIL:admin@example.com}
+	# Uncomment for a staging run while DNS is still settling.
+	# acme_ca https://acme-staging-v02.api.letsencrypt.org/directory
+	servers {
+		protocols h1 h2 h3
+	}
+}
+
+{$ULTRON_DOMAIN:ultron.example.com} {
+	encode zstd gzip
+
+	# Request bodies are capped here as well as in the app, so a large upload is
+	# rejected before it reaches Python.
+	request_body {
+		max_size 25MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# Health checks straight through, without touching the app's rate limiter.
+	@health path /healthz /readyz
+	handle @health {
+		reverse_proxy {$ULTRON_UPSTREAM:127.0.0.1:8000}
+	}
+
+	handle {
+		reverse_proxy {$ULTRON_UPSTREAM:127.0.0.1:8000} {
+			# Streaming replies (SSE/WebSocket) must not be buffered or timed out.
+			flush_interval -1
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+				dial_timeout 5s
+			}
+			# The key travels in an Authorization header or a subprotocol; never
+			# rewrite it into the query string where it would land in logs.
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	log {
+		output stdout
+		format console
+		# Query strings are dropped: a token in a URL must not be archived.
+		level INFO
+	}
+}
+
+# Plain HTTP is only a redirect, except for the ACME challenge Caddy handles.
+http://{$ULTRON_DOMAIN:ultron.example.com} {
+	redir https://{host}{uri} permanent
+}

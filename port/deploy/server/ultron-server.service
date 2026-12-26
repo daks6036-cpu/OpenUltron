@@ -1,0 +1,75 @@
+[Unit]
+Description=Ultron server (headless host, ported Unix layer)
+Documentation=file:/opt/ultron/port/docs/server.md
+Requires=network-online.target
+After=network-online.target
+# A crash loop should give up rather than hammer the model endpoint forever.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=ultron
+Group=ultron
+WorkingDirectory=/opt/ultron
+
+# The environment file is required on purpose (no "-" prefix): starting without
+# ULTRON_SERVER_API_KEY would leave the server up but every request unauthorised,
+# which is harder to notice than a unit that refuses to start.
+EnvironmentFile=/etc/ultron/server.env
+ExecStartPre=/opt/ultron/.venv/bin/ultron-unix server check --config /etc/ultron/server.toml
+ExecStart=/opt/ultron/.venv/bin/ultron-unix server run \
+    --config /etc/ultron/server.toml \
+    --host 127.0.0.1 \
+    --port 8000 \
+    --trust-proxy
+ExecReload=/bin/kill -HUP $MAINPID
+
+# SIGTERM is handled by the runner: in-flight streams finish (shutdown_timeout).
+KillSignal=SIGTERM
+TimeoutStopSec=45
+Restart=on-failure
+RestartSec=3
+WatchdogSec=0
+
+# State lives in /var/lib/ultron; config and secrets in /etc/ultron (read-only).
+StateDirectory=ultron
+StateDirectoryMode=0700
+# /etc/ultron/ultron and /var/lib/ultron/ultron are what the XDG helpers resolve to.
+Environment=XDG_CONFIG_HOME=/etc/ultron
+Environment=XDG_DATA_HOME=/var/lib/ultron
+Environment=XDG_STATE_HOME=/var/lib/ultron
+
+# --- hardening ------------------------------------------------------------
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=no
+CapabilityBoundingSet=
+AmbientCapabilities=
+DevicePolicy=closed
+IPAddressAllow=any
+# Only the loopback bind is needed: nginx/Caddy holds the public port.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+UMask=0077
+ReadWritePaths=/var/lib/ultron
+
+[Install]
+WantedBy=multi-user.target

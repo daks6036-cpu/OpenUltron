@@ -10,7 +10,8 @@ is kept honest by two things that run in CI:
   names and call signatures.
 
 As of this commit: **3 ported**, **1 in progress**,
-**5 next**, **21 already portable**.
+**5 next**, **21 already portable** of the Windows-bound modules, plus **16
+hosting surfaces** for running the same code headless on a server.
 
 ## Module map
 
@@ -50,6 +51,42 @@ As of this commit: **3 ported**, **1 in progress**,
 "no port needed" means the file already branches on the platform (or only reads
 `getattr(subprocess, "CREATE_NO_WINDOW", 0)`, which is 0 off Windows) and was
 reviewed line by line rather than rewritten.
+
+## Server hosting surface
+
+Layer 2 takes the *real* upstream application — `ultron serve` → `create_app()` →
+`uvicorn` — and adds the production layer around it. Nothing below is a second
+app: the factory and the runner are patched for the duration of a run and
+restored, so routes, auth, agents, memory and streaming stay upstream's.
+
+| Surface | Where it lives | Evidence | Note |
+|---|---|---|---|
+| bind, TLS and proxy policy | `ultron_unix.host.settings` | `test_host_settings.py` | refuses keyless or plaintext public binds before a socket opens; flags > env > toml |
+| API key storage and rotation | `ultron_unix.host.secrets` | `test_host_secrets.py` | 0600 file, 256-bit key, fingerprint-only logging, constant-time compare |
+| headers, request ids, rate and body limits | `ultron_unix.host.middleware` | `test_host_middleware.py` | pure-ASGI middleware so streams pass through; 429 + Retry-After, 413 on chunked bodies |
+| liveness, readiness and platform report | `ultron_unix.host.routes` | `test_host_middleware.py` | /healthz and /readyz stay unauthenticated and model-free; /api/platform is keyed |
+| built web UI with SPA fallback | `ultron_unix.host.static` | `test_host_middleware.py` | hashed assets immutable, index.html no-store, deep links served, missing assets 404 |
+| preflight checks | `ultron_unix.host.probe` | `test_host_probe.py` | every failure names its fix; run before start and by ExecStartPre |
+| server command line | `ultron_unix.host.cli` | `test_host_cli.py` | init | check | run | key | env, reachable as `ultron-unix server ...` |
+| uvicorn runner and graceful stop | `ultron_unix.host.runner` | `test_host_runner.py` | TLS, forwarded-header trust, timeouts, SIGTERM drain, pid file |
+| wrapping upstream create_app/run_server | `ultron_unix.host.hardening` | `test_host_runner.py` | patched for the duration of a run and restored, so the real app stays the app |
+| headless capability reporting | `ultron_unix.capabilities` | `test_capabilities.py` | desktop-only features report unavailable instead of raising |
+| systemd unit | `port/deploy/server/ultron-server.service` | `test_host_deploy.py` | non-root, ProtectSystem=strict, empty capability set, ExecStartPre check |
+| nginx TLS termination | `port/deploy/server/nginx.conf` | `test_host_deploy.py` | TLS 1.2/1.3, HSTS, limit_req, WebSocket upgrade map, buffering off |
+| Caddy automatic HTTPS | `port/deploy/server/Caddyfile` | `test_host_deploy.py` | certificates, HTTP/3, unbuffered streaming, X-Forwarded-Proto from the proxy only |
+| non-root container | `port/deploy/server/Dockerfile` | `test_host_deploy.py` | uid 10001, /healthz healthcheck, read-only compose with dropped capabilities |
+| installer and uninstaller | `port/deploy/server/install-server.sh` | `test_host_deploy.py` | idempotent, --dry-run, keeps the key out of the env file |
+| operator documentation | `port/docs/server.md` | `test_host_deploy.py` | install, configure, proxy, operate, troubleshoot, security checklist |
+
+Every row is checked by `tests/test_parity.py`: the owner must exist (or import)
+and the evidence file must still be there, so a removed artefact fails CI rather
+than quietly leaving a stale claim here.
+
+`port/deploy/server/` carries the artefacts an operator installs;
+`port/docs/server.md` is the guide. The refusals that make this safe to expose —
+no key on a public bind, no plaintext off loopback, no wildcard CORS, no `/docs`
+while exposed — are enforced in `ultron_unix.host.settings` before a socket is
+opened.
 
 ## Capability matrix
 

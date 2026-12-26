@@ -25,12 +25,15 @@ port/
 │   ├── notify.py         desktop notifications
 │   ├── cleanup.py        temp-file cleanup
 │   ├── compat/           drop-in modules for ultron.server.*
+│   ├── host/             headless server: settings, hardening, TLS/proxy,
+│   │                     rate limits, health, deploy CLI
 │   ├── activation.py     installs the compat modules under their upstream names
 │   └── doctor.py         `ultron-unix-doctor`
-├── tests/                149 hermetic tests (no display, no helper binaries needed)
+├── tests/                hermetic tests: platform layer + hosting layer
 ├── tools/parity_report.py  inventories every Windows touchpoint in src/
 ├── install/              install.sh, .desktop, systemd unit, LaunchAgent, uninstall
-├── docs/                 per-platform setup and troubleshooting
+├── deploy/server/        systemd unit, nginx, Caddy, Dockerfile, compose, installer
+├── docs/                 per-platform setup, plus docs/server.md for hosting
 └── PARITY.md             what is ported, what is next, and the deviations
 ```
 
@@ -51,6 +54,7 @@ Then start Ultron with the ported layer active:
 ```bash
 ultron-unix serve          # same argv as `ultron serve`
 ultron-unix doctor         # platform report
+ultron-unix server run     # headless server, hardened (docs/server.md)
 ```
 
 `ultron-unix` activates the port, then hands over to the upstream CLI, so every
@@ -74,6 +78,29 @@ other Ultron command works exactly as documented in the main README.
 
 Nothing is mandatory: a missing tool removes one capability, with a reason, and
 everything else keeps working.
+
+## Run it as a server
+
+The same port, headless, on a VPS or in a container: the real FastAPI app and
+WebSocket streaming behind TLS, with an API key, rate limits and a non-root
+service. No desktop session is needed; the desktop-only features report
+themselves unavailable instead of crashing.
+
+```bash
+python3 -m pip install -e './port[server]'     # + fastapi, uvicorn
+ultron-unix server init                        # config.toml + 0600 api-key
+ultron-unix server check                       # every problem names its fix
+ultron-unix server run --trust-proxy           # behind nginx/Caddy
+```
+
+`port/deploy/server/` carries the unit file, nginx and Caddy configs, a non-root
+Dockerfile, compose file and an idempotent installer (`--dry-run` supported).
+`port/docs/server.md` is the operator guide: TLS, key rotation, health checks,
+troubleshooting and a pre-exposure checklist.
+
+Nothing here is a second implementation of Ultron: `create_app()` and
+`run_server()` are patched for the duration of a run, so routes, auth, agents,
+memory and streaming stay upstream's.
 
 ## Two ways to use it
 

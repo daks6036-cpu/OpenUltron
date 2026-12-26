@@ -65,3 +65,19 @@ Remove them with `./install/uninstall.sh`.
 | "needs AT-SPI" | `python3-pyatspi` missing | install it, then re-run the doctor |
 | Volume says no helper | no PulseAudio/PipeWire CLI | `apt install pulseaudio-utils` |
 | Screenshot black under Wayland | compositor blocks capture | use `grim`, or allow the portal prompt |
+
+## Serving it to other machines
+
+Both platforms run the same headless server: FastAPI, WebSocket streaming and the
+built web UI over HTTPS with an API key, as a systemd unit or a container.
+
+```bash
+python3 -m pip install -e './port[server]'
+ultron-unix server init && ultron-unix server check
+ultron-unix server run --trust-proxy
+```
+
+The full guide — TLS with nginx/Caddy, key rotation, health endpoints, Docker
+compose, troubleshooting — is [`server.md`](server.md). Desktop features on a
+headless box report themselves unavailable rather than failing; `GET
+/api/platform` returns that matrix.

@@ -65,3 +65,25 @@ def test_render_mentions_every_remaining_file():
     text = parity.render(parity.report())
     for path in parity.report()["unported_windows_api"]:
         assert path in text
+
+
+def test_hosting_surfaces_are_where_the_manifest_says():
+    rows = parity.surface_rows()
+    assert rows, "the server layer must keep its surface manifest"
+    broken = [
+        f"{row['name']}: owner={row['owner']} ok={row['owner_ok']} "
+        f"evidence={row['evidence']} ok={row['evidence_ok']}"
+        for row in rows
+        if not row["owner_ok"] or not row["evidence_ok"]
+    ]
+    assert not broken, "the hosting surface drifted from its manifest: " + "; ".join(broken)
+
+
+def test_parity_markdown_lists_every_surface_and_current_counts():
+    text = (Path(__file__).resolve().parents[1] / "PARITY.md").read_text(encoding="utf-8")
+    for surface in parity.SURFACES:
+        assert surface.owner in text, f"{surface.owner} is missing from PARITY.md"
+        assert surface.evidence.split("/")[-1] in text
+    assert "Server hosting surface" in text
+    counts = parity.report()["counts"]
+    assert f"**{counts[parity.PORTED]} ported**" in text

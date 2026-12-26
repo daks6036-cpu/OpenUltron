@@ -35,11 +35,21 @@ jobs:
         working-directory: port
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e '.[dev]'
+          python -m pip install -e '.[dev,server]' pyyaml
 
       - name: Unit tests (no display, no helper binaries)
         working-directory: port
         run: python -m pytest -q
+
+      - name: Server preflight (hosting layer)
+        working-directory: port
+        # A loopback, API-only deployment must come out clean. The upstream
+        # package is a separate checkout concern in CI, so that one check is
+        # allowed to fail here; every other error is fatal.
+        run: |
+          python -m ultron_unix.entry server init --host 127.0.0.1 --port 8931
+          python -m ultron_unix.entry server check --json > preflight.json || true
+          python -c "import json,sys; d=json.load(open('preflight.json')); bad=[c for c in d['checks'] if c['severity']=='error' and c['name']!='ultron package']; [print('FAILED:', c['name'], c['detail']) for c in bad]; sys.exit(1 if bad else 0)"
 
       - name: Platform doctor
         working-directory: port
@@ -61,5 +71,23 @@ jobs:
         run: |
           bash -n port/install/install.sh
           bash -n port/install/uninstall.sh
+          bash -n port/deploy/server/install-server.sh
+          bash -n port/deploy/server/uninstall-server.sh
       - name: Dry-run install
         run: port/install/install.sh --dry-run --no-autostart
+      - name: Dry-run server install
+        run: port/deploy/server/install-server.sh --dry-run --domain ultron.example.com
+
+  container:
+    name: container image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the non-root image
+        run: |
+          docker build -f port/deploy/server/Dockerfile -t ultron-server:ci .
+          docker run --rm --entrypoint ultron-unix ultron-server:ci server check --json || true
+      - name: Assert it does not run as root
+        run: |
+          uid=$(docker run --rm --entrypoint id ultron-server:ci -u)
+          test "$uid" = "10001" || { echo "image runs as uid $uid"; exit 1; }
