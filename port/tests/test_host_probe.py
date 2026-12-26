@@ -8,8 +8,17 @@ from ultron_unix.host import probe
 from ultron_unix.host.settings import ServerSettings
 
 
+def free_port() -> int:
+    """An unused port, so the probes never collide with a running server."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe_socket:
+        probe_socket.bind(("127.0.0.1", 0))
+        return probe_socket.getsockname()[1]
+
+
 def settings(**overrides) -> ServerSettings:
-    defaults = dict(api_key="k" * 32, api_key_file=None, frontend_dir=None)
+    defaults = dict(
+        api_key="k" * 32, api_key_file=None, frontend_dir=None, port=free_port()
+    )
     defaults.update(overrides)
     return ServerSettings(**defaults)
 

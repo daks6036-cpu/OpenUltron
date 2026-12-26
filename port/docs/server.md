@@ -146,6 +146,26 @@ to think about renewal.
 the proxy's shared rate-limit zone and its access log. Then drop
 `--trust-proxy` so forged `X-Forwarded-*` headers are ignored.
 
+### Why `--trust-proxy` is not optional behind a proxy
+
+Upstream carries a first-party guard (`ultron.phone_link`): a request whose
+`Host` is not localhost, or that carries `X-Forwarded-For`, is refused with
+**403 "Host not allowed"** unless it presents the phone pairing key. That is
+right for the desktop app — it is how `tailscale serve` is kept from exposing
+Ultron to a tailnet — and it would break every hosted deployment, because a
+proxy always adds `X-Forwarded-For` and a public domain is never `localhost`.
+
+The port therefore resolves forwarded headers itself (`ultron_unix.host.proxy`)
+and keeps the socket peer long enough to decide trust: a request whose peer is
+in `trusted_proxies` counts as first-party, everything else keeps upstream's
+refusal. That is not an authentication bypass — `/v1/` and `/api/` still need the
+API key, docs stay hidden, and only the declared proxies can reach the port.
+`proxy_headers` is deliberately off in uvicorn: if it rewrote the client first,
+the peer would be gone and no trust decision would be possible.
+
+Start the server **without** `--trust-proxy` and a proxied request gets 403; with
+it, the same request works. Both paths are covered by `tests/test_host_proxy.py`.
+
 Whatever you choose, only the proxy may set `X-Forwarded-For`. The server trusts
 that header only when the peer address matches `trusted_proxies` (default
 `127.0.0.1`, `::1`) and walks the chain from the right, so a client-supplied
@@ -283,6 +303,7 @@ sudo systemctl restart ultron-server
 | symptom | look at |
 | --- | --- |
 | 401 on every call | key file mode ≠ 0600, or the client sends `?api_key=` |
+| 403 "Host not allowed" | `--trust-proxy` missing while a proxy is in front, or the proxy address is not in `--trusted-proxies` |
 | 429 after a restart | `rate_limit_rps` too low for the UI's burst of `/api/*` calls |
 | 413 on a screenshot upload | `max_body_mb` and `client_max_body_size` must match |
 | WebSocket closes after 60 s | proxy missing the `Upgrade`/`Connection` headers or `proxy_read_timeout` |
@@ -295,7 +316,8 @@ sudo systemctl restart ultron-server
 1. `ultron-unix server check` is green.
 2. The key file is 0600 and the env file is 0640 `root:ultron`.
 3. TLS is terminated by nginx/Caddy, or by `--tls-cert`; `curl -I` shows HSTS.
-4. `--trust-proxy` is set **only** when a proxy is really in front.
+4. `--trust-proxy` is set **only** when a proxy is really in front, and
+   `--trusted-proxies` lists that proxy (otherwise every request is 403).
 5. `/docs` returns 404.
 6. `systemctl show ultron-server -p Environment` does not print the key.
 7. The proxy access log does not contain keys (they are headers, never query strings).

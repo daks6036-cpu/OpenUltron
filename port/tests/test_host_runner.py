@@ -31,12 +31,14 @@ def test_plain_http_options_ignore_forwarded_headers():
     assert options["timeout_graceful_shutdown"] == 20
 
 
-def test_proxy_mode_enables_forwarded_headers_for_trusted_peers():
+def test_uvicorn_never_rewrites_the_client_itself():
+    # The port resolves forwarded headers in its own middleware, because uvicorn's
+    # proxy_headers would erase the socket peer before trust could be decided.
     options = runner.uvicorn_kwargs(
         settings(host="0.0.0.0", trust_proxy=True, trusted_proxies=("127.0.0.1", "::1"))
     )
-    assert options["proxy_headers"] is True
-    assert options["forwarded_allow_ips"] == "127.0.0.1,::1"
+    assert options["proxy_headers"] is False
+    assert options["forwarded_allow_ips"] == ""
 
 
 def test_tls_files_are_passed_through(tmp_path):

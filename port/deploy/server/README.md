@@ -50,6 +50,10 @@ ultron-unix server run --host 0.0.0.0 \
 * The app binds `127.0.0.1` when a proxy terminates TLS; `--trust-proxy` is what
   turns `X-Forwarded-Proto`/`X-Forwarded-For` into facts, and only from
   `ULTRON_SERVER_TRUSTED_PROXIES`.
+* `--trust-proxy` plus `ULTRON_SERVER_TRUSTED_PROXIES` are a pair: the first
+  makes forwarded headers meaningful, the second decides which peers may send
+  them. With neither, upstream's first-party guard answers 403 "Host not allowed"
+  for anything arriving through a proxy.
 * `/healthz` for liveness, `/readyz` for readiness. Neither needs the key and
   neither touches the model.
 * Nothing secret in the environment file, the unit, the image or a URL: keys go

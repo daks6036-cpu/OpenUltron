@@ -27,6 +27,7 @@ from ultron_unix.host.middleware import (
     RequestContext,
     SecurityHeaders,
 )
+from ultron_unix.host.proxy import ProxyContext, patch_is_local
 from ultron_unix.host.routes import install_routes
 from ultron_unix.host.security import RateLimiter
 from ultron_unix.host.static import SpaFallback, install_assets
@@ -65,6 +66,13 @@ def install(app: Any, settings: Any) -> list[str]:
         # Outside the rate limiter: a cache-busting UI load must not 429 itself.
         app.add_middleware(SpaFallback, dist=settings.frontend_dir)
     app.add_middleware(RequestContext, access_log=settings.access_log)
+    # Outside the logging and rate limiting above it: both need the resolved
+    # client, and upstream's localhost guard below it needs the trust verdict.
+    app.add_middleware(
+        ProxyContext,
+        trust_proxy=settings.trust_proxy,
+        trusted_proxies=settings.trusted_proxies,
+    )
     app.add_middleware(
         SecurityHeaders, tls_enabled=settings.tls_enabled, trust_proxy=settings.trust_proxy
     )
@@ -102,9 +110,17 @@ def patched_app_factory(settings: Any) -> Iterator[None]:
         return app
 
     app_module.create_app = create_app
+    restore_is_local = lambda: None  # noqa: E731 - placeholder until phone_link loads
     try:
+        try:
+            from ultron import phone_link
+
+            _patched, restore_is_local = patch_is_local(phone_link, settings.trust_proxy)
+        except ImportError:  # pragma: no cover - upstream rename
+            logger.debug("ultron.phone_link is missing; the first-party guard is upstream's")
         yield
     finally:
+        restore_is_local()
         app_module.create_app = original
 
 

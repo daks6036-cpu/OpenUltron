@@ -32,18 +32,18 @@ def uvicorn_kwargs(settings: ServerSettings) -> dict[str, Any]:
         "access_log": False,  # we log one structured line per request ourselves
         "server_header": False,
         "date_header": False,
-        "proxy_headers": settings.trust_proxy,
+        # The port resolves forwarded headers itself (ultron_unix.host.proxy) so
+        # that the socket peer is still known when trust is decided. Letting
+        # uvicorn rewrite scope["client"] first would erase that fact.
+        "proxy_headers": False,
         "timeout_graceful_shutdown": settings.shutdown_timeout,
         "timeout_keep_alive": settings.keep_alive,
         "limit_concurrency": settings.limit_concurrency,
         "backlog": 2048,
         "reload": False,
     }
-    if settings.trust_proxy:
-        options["forwarded_allow_ips"] = ",".join(settings.trusted_proxies) or "127.0.0.1"
-    else:
-        # Ignore X-Forwarded-* entirely when no proxy was declared.
-        options["forwarded_allow_ips"] = ""
+    # Belt and braces: nothing in uvicorn may act on X-Forwarded-* either way.
+    options["forwarded_allow_ips"] = ""
     if settings.tls_enabled:
         options["ssl_certfile"] = str(settings.tls_cert)
         options["ssl_keyfile"] = str(settings.tls_key)
