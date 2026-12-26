@@ -210,6 +210,12 @@ Added around the real FastAPI app, without forking it:
 | static UI | hashed assets cached forever, `index.html` never cached, SPA deep links work |
 | docs | `/docs`, `/redoc`, `/openapi.json` hidden unless `--enable-docs` |
 
+Upstream's own security middleware already sets a baseline `Content-Security-Policy`
+and HSTS; the port only fills headers that are missing rather than overwriting
+them, so a header that appears in a response is at least as strict as upstream's
+choice for the UI it was built with. `nginx.conf` and the `Caddyfile` set the
+same names again at the edge (`always`), which is what a client actually sees.
+
 Rate limits are per worker process. With `--workers 2` each worker gets its own
 budget; `nginx.conf` carries a shared `limit_req` zone for a real global limit.
 Static assets bypass the limiter entirely so a cache-busting reload can never
