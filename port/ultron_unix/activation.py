@@ -22,6 +22,7 @@ MODULES: dict[str, str] = {
     "ultron.server.pc_control": "ultron_unix.compat.pc_control",
     "ultron.server.screen_text": "ultron_unix.compat.screen_text",
     "ultron.server.app_tracker": "ultron_unix.compat.app_tracker",
+    "ultron.server.assistant_tools": "ultron_unix.compat.assistant_tools",
 }
 
 _ACTIVE: list[str] = []

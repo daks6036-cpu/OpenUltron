@@ -59,3 +59,20 @@ def test_activating_twice_is_idempotent():
     second = activation.activate(only=["ultron.server.screen_text"])
     assert first == ["ultron.server.screen_text"]
     assert second == []
+
+
+def test_assistant_tools_is_activated_and_keeps_the_hud_hook():
+    """ultron_brain reads _HUD_LISTENING off the module object; the port has it."""
+    import ultron_unix.compat.assistant_tools as ported
+
+    assert activation.MODULES["ultron.server.assistant_tools"] == (
+        "ultron_unix.compat.assistant_tools"
+    )
+    swapped = activation.activate(only=["ultron.server.assistant_tools"], force=True)
+    assert swapped == ["ultron.server.assistant_tools"]
+    assert sys.modules["ultron.server.assistant_tools"] is ported
+    from ultron.server import assistant_tools as via_package
+
+    assert via_package is ported
+    assert via_package._HUD_LISTENING == {"at": 0.0}
+    assert len(via_package.NAMES) == 18

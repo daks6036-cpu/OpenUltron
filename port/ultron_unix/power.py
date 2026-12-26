@@ -37,6 +37,30 @@ def sleep() -> bool:
     raise CommandMissing("systemctl", "suspending needs systemd (systemctl suspend)")
 
 
+def restart(delay_s: int = 5) -> bool:
+    """Restart the machine *delay_s* seconds from now (nothing else gets the chance)."""
+    if detect.is_macos():
+        return shell.run(
+            ["osascript", "-e", 'tell app "System Events" to restart'],
+            timeout=10,
+        ).ok
+    if shell.has("systemctl"):
+        return shell.run(["systemctl", "--no-wall", "reboot"], timeout=10).ok
+    raise CommandMissing("systemctl", "restarting needs systemd (systemctl reboot)")
+
+
+def shutdown(delay_s: int = 5) -> bool:
+    """Power the machine off *delay_s* seconds from now."""
+    if detect.is_macos():
+        return shell.run(
+            ["osascript", "-e", 'tell app "System Events" to shut down'],
+            timeout=10,
+        ).ok
+    if shell.has("systemctl"):
+        return shell.run(["systemctl", "--no-wall", "poweroff"], timeout=10).ok
+    raise CommandMissing("systemctl", "shutting down needs systemd (systemctl poweroff)")
+
+
 def _brightness_tool() -> str | None:
     for name in ("brightnessctl", "light", "brightness", "ddcutil"):
         if shell.has(name):

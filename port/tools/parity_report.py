@@ -269,10 +269,12 @@ TOUCHPOINTS: list[Touchpoint] = [
     ),
     Touchpoint(
         "ultron/server/assistant_tools.py",
-        PLANNED,
+        PORTED,
         "ultron_unix.compat.assistant_tools",
-        "user32 keybd_event media keys and LockWorkStation -> ultron_unix.audio / ultron_unix.power",
-        ["TOOLS", "NAMES", "run"],
+        "same 18 tools and envelopes; user32 keybd_event media keys and LockWorkStation -> "
+        "ultron_unix.audio / ultron_unix.power, shell copy -> input.clipboard, "
+        "KnownFolders -> xdg-user-dir",
+        ["TOOLS", "NAMES", "run", "execute"],
     ),
     Touchpoint(
         "ultron/server/browser_control.py",
