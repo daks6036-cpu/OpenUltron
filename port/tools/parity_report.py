@@ -253,16 +253,18 @@ TOUCHPOINTS: list[Touchpoint] = [
     ),
     Touchpoint(
         "ultron/ultron_desktop.py",
-        PLANNED,
+        PORTED,
         "ultron_unix.tray",
-        "tray icon, orb overlay, HUD focus/float and winreg autostart -> pystray + Tk + XDG/systemd/launchd",
+        "tray icon, window and winreg autostart -> pystray/Pillow, the browser, XDG autostart or a LaunchAgent; "
+        "headless reports the reason and points at `server run`",
         ["main", "UltronApp", "set_autostart", "autostart_on", "ensure_services", "open_hud"],
     ),
     Touchpoint(
         "ultron/launcher.py",
-        PLANNED,
+        PORTED,
         "ultron_unix.launcher",
-        "Start Ultron.cmd console launcher and winreg shell folders -> start-ultron.sh, same checks and exit codes",
+        "Start Ultron.cmd console launcher and .lnk shortcuts -> start-ultron with the same checks, log following "
+        "and exit codes; shortcuts become .desktop entries",
         ["main"],
     ),
     Touchpoint(

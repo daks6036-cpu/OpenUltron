@@ -67,6 +67,11 @@ def session() -> str:
     return HEADLESS
 
 
+def has_display() -> bool:
+    """Whether there is a display to draw in (False on a headless box)."""
+    return session() != HEADLESS
+
+
 def desktop() -> str | None:
     """Best-effort desktop environment name: 'gnome', 'kde', 'sway', ..."""
     if is_macos():

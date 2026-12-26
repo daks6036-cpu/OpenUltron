@@ -9,9 +9,9 @@ is kept honest by two things that run in CI:
 * `tests/test_parity.py` — asserts every ported module keeps the upstream public
   names and call signatures.
 
-As of this commit: **3 ported**, **1 in progress**,
-**5 next**, **21 already portable** of the Windows-bound modules, plus **16
-hosting surfaces** for running the same code headless on a server.
+As of this commit: **5 ported**, **1 in progress**,
+**3 next**, **21 already portable** of the Windows-bound modules,
+plus **16 hosting surfaces** for running the same code headless on a server.
 
 ## Module map
 
@@ -22,8 +22,8 @@ hosting surfaces** for running the same code headless on a server.
 | `ultron/server/app_tracker.py` | ported | `ultron_unix.compat.app_tracker` | user32 foreground window + GetLastInputInfo -> window backend + XScreenSaver/IOHIDSystem idle |
 | `ultron/server/desktop_control.py` | in progress | `ultron_unix.compat.desktop_control` | UI Automation element tree -> AT-SPI2 on Linux, AXUIElement on macOS; the pointer/keyboard half is already ported (ultron_unix.input) |
 | `ultron/server/pilot_mode.py` | next | `ultron_unix.compat.pilot_mode` | ctypes cursor hook and Esc watcher -> pointer polling through ultron_unix.input, portable HALT |
-| `ultron/ultron_desktop.py` | next | `ultron_unix.tray` | tray icon, orb overlay, HUD focus/float and winreg autostart -> pystray + Tk + XDG/systemd/launchd |
-| `ultron/launcher.py` | next | `ultron_unix.launcher` | Start Ultron.cmd console launcher and winreg shell folders -> start-ultron.sh, same checks and exit codes |
+| `ultron/ultron_desktop.py` | ported | `ultron_unix.tray` | tray icon, window and winreg autostart -> pystray/Pillow, the browser, XDG autostart or a LaunchAgent; headless reports the reason and points at `server run` |
+| `ultron/launcher.py` | ported | `ultron_unix.launcher` | Start Ultron.cmd console launcher and .lnk shortcuts -> `start-ultron` with the same checks, log following and exit codes; shortcuts become `.desktop` entries |
 | `ultron/server/assistant_tools.py` | next | `ultron_unix.compat.assistant_tools` | user32 keybd_event media keys and LockWorkStation -> ultron_unix.audio / ultron_unix.power |
 | `ultron/server/browser_control.py` | next | `ultron_unix.compat.browser_control` | user32 window probing and uiautomation -> window backend plus AT-SPI/AX element tree |
 | `ultron/cli/daemon_cmd.py` | no port needed | — | msvcrt/fcntl lock already split on os.name; has _linux_process_identity |

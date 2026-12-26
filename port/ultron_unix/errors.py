@@ -10,10 +10,14 @@ class PlatformError(RuntimeError):
 class UnsupportedFeature(PlatformError):
     """The feature cannot work in this session (wrong display server, missing tool)."""
 
-    def __init__(self, feature: str, reason: str) -> None:
+    def __init__(self, feature: str, reason: str, alternative: str = "") -> None:
         self.feature = feature
         self.reason = reason
-        super().__init__(f"{feature}: {reason}")
+        self.alternative = alternative
+        message = f"{feature}: {reason}"
+        if alternative:
+            message += f" (try: {alternative})"
+        super().__init__(message)
 
 
 class CommandMissing(PlatformError):

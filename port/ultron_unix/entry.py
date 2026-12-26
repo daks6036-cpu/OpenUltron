@@ -3,6 +3,7 @@
 ultron-unix serve          # same argv as `ultron serve`, ported layer active
 ultron-unix doctor         # platform report
 ultron-unix server run     # hardened server deployment (docs/server.md)
+ultron-unix start          # what `Start Ultron.cmd` did: checks, then the app
 """
 
 from __future__ import annotations
@@ -12,6 +13,14 @@ import sys
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    if args and args[0] in {"tray", "desktop"}:
+        from ultron_unix import tray
+
+        return tray.main(args[1:])
+    if args and args[0] == "start":
+        from ultron_unix import launcher
+
+        return launcher.main(args[1:])
     if args and args[0] == "server":
         from ultron_unix.host import cli as server_cli
 
