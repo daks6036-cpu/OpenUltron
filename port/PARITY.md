@@ -11,7 +11,7 @@ is kept honest by two things that run in CI:
 
 As of this commit: **9 ported**, **0 in progress**,
 **0 next**, **21 already portable** of the Windows-bound modules,
-plus **16 hosting surfaces** for running the same code headless on a server.
+plus **17 hosting surfaces** for running the same code headless on a server.
 
 ## Module map
 
@@ -71,7 +71,9 @@ restored, so routes, auth, agents, memory and streaming stay upstream's.
 | uvicorn runner and graceful stop | `ultron_unix.host.runner` | `test_host_runner.py` | TLS, forwarded-header trust, timeouts, SIGTERM drain, pid file |
 | wrapping upstream create_app/run_server | `ultron_unix.host.hardening` | `test_host_runner.py` | patched for the duration of a run and restored, so the real app stays the app |
 | headless capability reporting | `ultron_unix.capabilities` | `test_capabilities.py` | desktop-only features report unavailable instead of raising |
-| systemd unit | `port/deploy/server/ultron-server.service` | `test_host_deploy.py` | non-root, ProtectSystem=strict, empty capability set, ExecStartPre check |
+| durable restart (the server must not expire) | `ultron_unix.host.supervisor` | `test_host_supervisor.py` | restart on exit *and* when /healthz stops answering, with backoff and signal forwarding; `--restart always` |
+| systemd unit | `port/deploy/server/ultron-server.service` | `test_host_deploy.py` | non-root, ProtectSystem=strict, empty capability set, ExecStartPre check, `Restart=always` + health poll |
+| launchd agent (macOS) | `port/deploy/server/com.openultron.server.plist` | `test_host_deploy.py` | `KeepAlive`, `RunAtLoad`, throttle, explicit XDG paths, same `--restart always` |
 | nginx TLS termination | `port/deploy/server/nginx.conf` | `test_host_deploy.py` | TLS 1.2/1.3, HSTS, limit_req, WebSocket upgrade map, buffering off |
 | Caddy automatic HTTPS | `port/deploy/server/Caddyfile` | `test_host_deploy.py` | certificates, HTTP/3, unbuffered streaming, X-Forwarded-Proto from the proxy only |
 | non-root container | `port/deploy/server/Dockerfile` | `test_host_deploy.py` | uid 10001, /healthz healthcheck, read-only compose with dropped capabilities |

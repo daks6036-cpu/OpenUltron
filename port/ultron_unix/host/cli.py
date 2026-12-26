@@ -68,6 +68,27 @@ def cmd_check(args: argparse.Namespace) -> int:
     return _report(checks)
 
 
+def _policy(args: argparse.Namespace):
+    from ultron_unix.host.supervisor import RestartPolicy
+
+    settings = _load(args)
+    url = args.health_url
+    if not url and args.restart != "never":
+        # Watch the loopback address the server actually binds when it can: a
+        # proxy in front does not need a key for /healthz, and this stays off
+        # the public interface.
+        host = settings.host if settings.host not in ("0.0.0.0", "::") else "127.0.0.1"
+        url = f"http://{host}:{settings.port}/healthz"
+    return RestartPolicy(
+        mode=args.restart,
+        delay_s=args.restart_delay,
+        max_restarts=args.max_restarts,
+        health_url="" if args.no_health else url,
+        health_interval_s=args.health_interval,
+        health_misses=args.health_misses,
+    )
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     from ultron_unix.host.runner import serve
 
@@ -79,12 +100,57 @@ def cmd_run(args: argparse.Namespace) -> int:
         return 1
     if probe.warnings(checks):
         print(probe.render(probe.warnings(checks)), file=sys.stderr)
+    if args.restart != "never":
+        from ultron_unix.host.supervisor import supervise
+
+        policy = _policy(args)
+        if problems := policy.errors():
+            for problem in problems:
+                print(f"error: {problem}", file=sys.stderr)
+            return 2
+        print(
+            f"supervising: restart {policy.mode}"
+            + (f", checking {policy.health_url} every {policy.health_interval_s:.0f} s"
+               if policy.watching else "")
+            + (f", at most {policy.max_restarts} restart(s)" if policy.max_restarts else ""),
+            file=sys.stderr,
+        )
+        # The child gets the same arguments minus the supervision flags, so it
+        # runs the normal foreground server (and refuses to start on its own terms).
+        return supervise(policy, _child_argv(sys.argv[1:]))
     try:
         return serve(settings)
     except ConfigError as exc:
         for problem in exc.problems:
             print(f"error: {problem}", file=sys.stderr)
         return 1
+
+
+SUPERVISION_FLAGS = (
+    "--restart",
+    "--restart-delay",
+    "--max-restarts",
+    "--health-url",
+    "--health-interval",
+    "--health-misses",
+    "--no-health",
+)
+
+
+def _child_argv(argv: list[str]) -> list[str]:
+    """Drop the supervision flags: the child runs the plain foreground server."""
+    out: list[str] = []
+    index = 0
+    while index < len(argv):
+        item = argv[index]
+        name = item.split("=", 1)[0]
+        if name in SUPERVISION_FLAGS:
+            takes_value = "=" not in item and name != "--no-health"
+            index += 2 if takes_value else 1
+            continue
+        out.append(item)
+        index += 1
+    return out or ["server", "run"]
 
 
 def cmd_init(args: argparse.Namespace) -> int:
@@ -174,6 +240,38 @@ def build_parser() -> argparse.ArgumentParser:
 
     run = sub.add_parser("run", help="start the server in the foreground")
     common(run)
+    run.add_argument(
+        "--restart",
+        choices=("always", "on-failure", "never"),
+        default="never",
+        help="keep a supervisor parent that restarts the server (default never; a "
+        "service manager already does this). 'always' also restarts it after a clean exit",
+    )
+    run.add_argument(
+        "--restart-delay", type=float, default=3.0, help="first wait before a restart, seconds"
+    )
+    run.add_argument(
+        "--max-restarts", type=int, default=0, help="give up after N restarts (0 = forever)"
+    )
+    run.add_argument(
+        "--health-url",
+        dest="health_url",
+        default="",
+        help="check this URL (default http://<host>:<port>/healthz) and restart when it stops "
+        "answering; this is what catches a live process with a dead socket",
+    )
+    run.add_argument(
+        "--health-interval", type=float, default=30.0, help="seconds between health checks"
+    )
+    run.add_argument(
+        "--health-misses", type=int, default=3, help="failed checks in a row before a restart"
+    )
+    run.add_argument(
+        "--no-health",
+        action="store_true",
+        dest="no_health",
+        help="restart on exit only, do not poll /healthz",
+    )
     run.set_defaults(handler=cmd_run)
 
     check = sub.add_parser("check", help="preflight: what would stop it from working")

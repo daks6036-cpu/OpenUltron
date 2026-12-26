@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Ultron server under launchd (macOS), the equivalent of the systemd unit.
+
+    sudo cp com.openultron.server.plist /Library/LaunchDaemons/
+    sudo chown root:wheel /Library/LaunchDaemons/com.openultron.server.plist
+    sudo launchctl bootstrap system /Library/LaunchDaemons/com.openultron.server.plist
+    sudo launchctl kickstart -k system/com.openultron.server   # restart it once
+
+  KeepAlive=true restarts the process whatever the exit code (the systemd unit
+  says Restart=always for the same reason: an idle server that exits cleanly
+  must still come back). The health poll covers the other half — a live process
+  whose socket has stopped answering /healthz. Together they are what stops the
+  server from "expiring" without anybody noticing.
+
+  Paths are the defaults install-server.sh uses on Linux; adjust UserName,
+  paths and the api key location for the machine. Keep the API key readable only
+  by that user (0600) — launchd reads it from the environment file below.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.openultron.server</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/opt/ultron/.venv/bin/ultron-unix</string>
+        <string>server</string>
+        <string>run</string>
+        <string>--config</string>
+        <string>/opt/ultron/config/server.toml</string>
+        <string>--host</string>
+        <string>127.0.0.1</string>
+        <string>--port</string>
+        <string>8000</string>
+        <string>--trust-proxy</string>
+        <string>--restart</string>
+        <string>always</string>
+        <string>--health-interval</string>
+        <string>30</string>
+        <string>--health-misses</string>
+        <string>3</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>/opt/ultron</string>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>XDG_CONFIG_HOME</key>
+        <string>/opt/ultron/config</string>
+        <key>XDG_DATA_HOME</key>
+        <string>/opt/ultron/data</string>
+        <key>XDG_STATE_HOME</key>
+        <string>/opt/ultron/state</string>
+        <key>ULTRON_SERVER_API_KEY_FILE</key>
+        <string>/opt/ultron/config/ultron/api-key</string>
+    </dict>
+
+    <!-- Restart whenever it exits, at most every 5 s so a crash loop cannot
+         hammer the model endpoint. -->
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>5</integer>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>/opt/ultron/state/ultron-server.log</string>
+    <key>StandardErrorPath</key>
+    <string>/opt/ultron/state/ultron-server.log</string>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+</dict>
+</plist>

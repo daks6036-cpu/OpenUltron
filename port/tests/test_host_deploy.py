@@ -33,7 +33,33 @@ def test_unit_runs_the_ported_server_behind_a_proxy():
     assert "--host 127.0.0.1" in unit
     assert "ExecStartPre=/opt/ultron/.venv/bin/ultron-unix server check" in unit
     assert "User=ultron" in unit
-    assert "Restart=on-failure" in unit
+    # A clean exit must still come back: an idle server that exits is down, not done.
+    assert "Restart=always" in unit
+    assert "Restart=on-failure" not in unit
+
+
+def test_the_unit_supervises_its_own_health():
+    """Process death is systemd's half; a live process with a dead socket is ours."""
+    unit = read("ultron-server.service")
+    assert "--restart always" in unit
+    assert "--health-interval" in unit
+    assert "--health-misses" in unit
+
+
+def test_launchd_keeps_the_macos_server_up():
+    import plistlib
+
+    data = plistlib.loads((DEPLOY / "com.openultron.server.plist").read_bytes())
+    assert data["Label"] == "com.openultron.server"
+    assert data["KeepAlive"] is True
+    assert data["RunAtLoad"] is True
+    assert data["ThrottleInterval"] >= 1
+    arguments = data["ProgramArguments"]
+    assert arguments[1:3] == ["server", "run"]
+    assert "--restart" in arguments and "always" in arguments
+    assert "--trust-proxy" in arguments
+    # the state directories are explicit, like the unit's XDG_* environment
+    assert "XDG_CONFIG_HOME" in data["EnvironmentVariables"]
 
 
 def test_unit_hardening_block_is_present():

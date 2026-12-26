@@ -18,17 +18,25 @@ WorkingDirectory=/opt/ultron
 # which is harder to notice than a unit that refuses to start.
 EnvironmentFile=/etc/ultron/server.env
 ExecStartPre=/opt/ultron/.venv/bin/ultron-unix server check --config /etc/ultron/server.toml
+# --restart always + the health poll: systemd brings the process back when it
+# exits, and the supervisor brings the *socket* back when the process is still
+# there but has stopped answering /healthz (a wedged worker, a dead engine
+# client). Both are wanted: an idle server that exits cleanly must still come
+# back, which a failure-only policy would not do.
 ExecStart=/opt/ultron/.venv/bin/ultron-unix server run \
     --config /etc/ultron/server.toml \
     --host 127.0.0.1 \
     --port 8000 \
-    --trust-proxy
+    --trust-proxy \
+    --restart always \
+    --health-interval 30 \
+    --health-misses 3
 ExecReload=/bin/kill -HUP $MAINPID
 
 # SIGTERM is handled by the runner: in-flight streams finish (shutdown_timeout).
 KillSignal=SIGTERM
 TimeoutStopSec=45
-Restart=on-failure
+Restart=always
 RestartSec=3
 WatchdogSec=0
 

@@ -69,3 +69,20 @@ curl -s -o /dev/null -w '%{http_code}\n' https://ultron.example.com/docs   # 404
 curl -fsS -H "Authorization: Bearer $KEY" \
      https://ultron.example.com/api/platform | jq .capabilities
 ```
+
+## Keeping the server up
+
+Two artifacts, one for each way a server goes away:
+
+| artifact | covers |
+| --- | --- |
+| `ultron-server.service` (`Restart=always`) | the process died: crash, OOM kill, reboot |
+| `com.openultron.server.plist` (`KeepAlive`) | the same, on macOS under launchd |
+| `--restart always` on `server run` | no service manager, and the *socket* died while the process stayed alive (health poll on `/healthz`) |
+
+```bash
+# macOS: install the LaunchAgent (paths in the plist assume /opt/ultron)
+sudo cp com.openultron.server.plist /Library/LaunchDaemons/
+sudo chown root:wheel /Library/LaunchDaemons/com.openultron.server.plist
+sudo launchctl bootstrap system /Library/LaunchDaemons/com.openultron.server.plist
+```

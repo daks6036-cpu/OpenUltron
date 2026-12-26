@@ -161,6 +161,14 @@ SURFACES: list[Surface] = [
         "non-root, ProtectSystem=strict, empty capability set, ExecStartPre check",
     ),
     Surface(
+        "durable restart (the server must not expire)",
+        SURFACE_PORTED,
+        "ultron_unix.host.supervisor",
+        "port/tests/test_host_supervisor.py",
+        "restart on exit and when /healthz stops answering, with backoff and signal "
+        "forwarding; Restart=always unit, KeepAlive LaunchAgent",
+    ),
+    Surface(
         "nginx TLS termination",
         SURFACE_PORTED,
         "port/deploy/server/nginx.conf",

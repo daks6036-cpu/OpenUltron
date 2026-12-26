@@ -130,6 +130,47 @@ during a long answer a non-event.
 restart a perfectly healthy server. Both are excluded from the rate limiter so a
 probe can never rate-limit itself out.
 
+### Keeping it up (so it cannot "expire")
+
+A server goes down in two different ways, and they need two different fixes:
+
+| what happened | who brings it back |
+| --- | --- |
+| the process died (crash, OOM kill, reboot, closed terminal) | the service manager — `Restart=always` in systemd, `KeepAlive` in launchd, `restart: unless-stopped` in compose |
+| the process is alive but the socket stopped answering (wedged worker, hung engine client, half-closed listener) | `--restart`, the supervisor built into `server run` |
+| you are running it by hand, no service manager | `--restart always` — the supervisor *is* the process manager |
+
+```bash
+# keep it reachable with no service manager at all:
+ultron-unix server run --restart always --allowed-origins https://ultron.example.com
+
+# what that prints, and what it does:
+#   supervising: restart always, checking http://127.0.0.1:8000/healthz every 30 s
+```
+
+`--restart` starts the server as a child of a small parent that
+
+* restarts it when it exits (`always`), or only when it fails (`on-failure`),
+* polls `/healthz` every `--health-interval` seconds and restarts it after
+  `--health-misses` misses in a row — this is the case nothing else catches,
+  because the process never exits,
+* backs off: 3 s, 6 s, 12 s … up to `--max-backoff` (60 s), so a crash loop
+  cannot hammer the model endpoint; `--max-restarts N` gives up after N tries
+  (default 0 = forever),
+* forwards `SIGTERM`/`SIGINT` to the child, so `Ctrl-C` and `systemctl stop`
+  still drain in-flight streams instead of cutting them off.
+
+The shipped unit and LaunchAgent use **both** halves (`Restart=always` /
+`KeepAlive` plus `--restart always`), and `Restart=always` rather than
+`on-failure` on purpose: a server that exits cleanly is still a server that is
+gone.
+
+The health URL defaults to `http://<host>:<port>/healthz`, with `0.0.0.0` and
+`::` rewritten to `127.0.0.1`, so the poll stays on the loopback interface and
+needs no API key (`/healthz` is unauthenticated and model-free by design).
+`--no-health` keeps the restart-on-exit behaviour without polling, and
+`--health-url` points it somewhere else (a proxy's `/readyz`, a remote check).
+
 ## 4. Put TLS in front
 
 Three supported shapes, all shipped in `port/deploy/server/`:
@@ -309,6 +350,8 @@ sudo systemctl restart ultron-server
 | WebSocket closes after 60 s | proxy missing the `Upgrade`/`Connection` headers or `proxy_read_timeout` |
 | `/readyz` 503 | `checks.state_dir` / `checks.api_key` in the body |
 | unit restart loop | `journalctl -u ultron-server -n 50`; usually a busy port or a missing cert |
+| server "expired" (was up, now unreachable) | `supervisor:` lines in the log say which half failed — `exited with code N` or `stopped answering http://…/healthz` |
+| restarts every 30 s with no crash | the health poll is failing: `curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/healthz` |
 | UI shows "not built" | `frontend_dir` points at nothing: rebuild or set `ULTRON_SERVER_FRONTEND_DIR` |
 
 **Security checklist before opening the port**
@@ -320,4 +363,6 @@ sudo systemctl restart ultron-server
    `--trusted-proxies` lists that proxy (otherwise every request is 403).
 5. `/docs` returns 404.
 6. `systemctl show ultron-server -p Environment` does not print the key.
+7. `systemctl show ultron-server -p Restart` prints `Restart=always`, and
+   `systemctl show ultron-server -p ExecStart` shows `--restart always`.
 7. The proxy access log does not contain keys (they are headers, never query strings).
