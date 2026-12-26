@@ -225,24 +225,12 @@ TOUCHPOINTS: list[Touchpoint] = [
     # --- the remaining Windows-only code, in port order ---------------------
     Touchpoint(
         "ultron/server/desktop_control.py",
-        IN_PROGRESS,
+        PORTED,
         "ultron_unix.compat.desktop_control",
-        "UI Automation element tree -> AT-SPI2 on Linux, AXUIElement on macOS; the pointer/keyboard half is already ported (ultron_unix.input)",
-        [
-            "TOOLS",
-            "NAMES",
-            "run",
-            "execute",
-            "focus",
-            "press",
-            "click_at",
-            "scroll",
-            "drag",
-            "type_text",
-            "HALT",
-            "app_window",
-            "switch_to_tab",
-        ],
+        "same 7 tools and confirm envelopes; UI Automation element tree -> AT-SPI2 on Linux "
+        "with an OCR-word fallback (macOS, Wayland, apps that export no tree); pointer, keys "
+        "and drag -> ultron_unix.input, windows -> ultron_unix.windows",
+        ["TOOLS", "NAMES", "run", "execute", "focus", "press", "click_at", "HALT"],
     ),
     Touchpoint(
         "ultron/server/pilot_mode.py",
@@ -426,7 +414,13 @@ def check_api(touchpoint: Touchpoint) -> dict[str, object]:
     try:
         upstream = load(upstream_name)
     except Exception as exc:
-        return {"checked": False, "error": f"upstream import failed: {exc}"}
+        # Windows-only source cannot be imported on Linux (ctypes.windll at module
+        # scope). Read the same surface off the source instead, so the guarantee
+        # still holds on the very platform the port is for.
+        names = static_api(SRC_ROOT / touchpoint.path)
+        if not names:
+            return {"checked": False, "error": f"upstream import failed: {exc}"}
+        return _compare(touchpoint, names)
     try:
         replacement = load(touchpoint.owner)
     except Exception as exc:
@@ -440,6 +434,42 @@ def check_api(touchpoint: Touchpoint) -> dict[str, object]:
         "missing": missing,
         "upstream": public_api(upstream, sorted(expected)),
         "replacement": public_api(replacement, sorted(expected)),
+    }
+
+
+def static_api(path: Path) -> list[str]:
+    """Top-level public names in a module, read with ``ast`` (no import)."""
+    import ast
+
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError):
+        return []
+    names: list[str] = []
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if not node.name.startswith("_"):
+                names.append(node.name)
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and not target.id.startswith("_"):
+                    names.append(target.id)
+    return names
+
+
+def _compare(touchpoint: Touchpoint, names: list[str]) -> dict[str, object]:
+    """Check the replacement defines every name the upstream source declares."""
+    try:
+        replacement = load(touchpoint.owner)
+    except Exception as exc:
+        return {"checked": False, "error": f"replacement import failed: {exc}"}
+    wanted = touchpoint.api or names
+    missing = [name for name in wanted if not hasattr(replacement, name)]
+    return {
+        "checked": True,
+        "source": "ast",
+        "expected": sorted(wanted),
+        "missing": missing,
     }
 
 

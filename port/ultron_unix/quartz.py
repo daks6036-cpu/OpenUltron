@@ -276,6 +276,13 @@ def scroll(steps: int, *, x: int | None = None, y: int | None = None) -> None:
     _post(_cg().CGEventCreateScrollWheelEvent(None, 0, 1, int(steps)))  # 0 = pixel units
 
 
+def scroll_horizontal(steps: int, *, x: int | None = None, y: int | None = None) -> None:
+    """Sideways scroll: axis 2 of the same wheel event; positive goes right."""
+    if x is not None and y is not None:
+        move(x, y)
+    _post(_cg().CGEventCreateScrollWheelEvent(None, 0, 2, 0, int(steps)))
+
+
 def keycode(key: str) -> int:
     name = key.strip().lower()
     if name in KEYCODES:

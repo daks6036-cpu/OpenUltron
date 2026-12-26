@@ -20,6 +20,7 @@ __all__ = [
     "press",
     "reset",
     "scroll",
+    "scroll_horizontal",
     "type_text",
 ]
 
@@ -72,6 +73,10 @@ def click(
 
 def scroll(steps: int, *, x: int | None = None, y: int | None = None) -> None:
     backend().scroll(steps, x=x, y=y)
+
+
+def scroll_horizontal(steps: int, *, x: int | None = None, y: int | None = None) -> None:
+    backend().scroll_horizontal(steps, x=x, y=y)
 
 
 def drag(start: tuple[int, int], end: tuple[int, int]) -> None:

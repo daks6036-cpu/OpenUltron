@@ -76,3 +76,18 @@ def test_assistant_tools_is_activated_and_keeps_the_hud_hook():
     assert via_package is ported
     assert via_package._HUD_LISTENING == {"at": 0.0}
     assert len(via_package.NAMES) == 18
+
+
+def test_desktop_control_is_activated_and_keeps_the_shared_state():
+    """pilot_cursor and pc_control read CURSOR/press/focus off the module object."""
+    import ultron_unix.compat.desktop_control as ported
+
+    swapped = activation.activate(only=["ultron.server.desktop_control"], force=True)
+    assert swapped == ["ultron.server.desktop_control"]
+    from ultron.server import desktop_control as via_package
+
+    assert via_package is ported
+    assert set(via_package.NAMES) == ported.NAMES
+    assert via_package.CURSOR["state"] == "idle"
+    assert via_package.HALT() is False
+    assert callable(via_package.focus)

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
+from ultron_unix.errors import UnsupportedFeature
+
 
 class InputBackend(ABC):
     """Mouse and keyboard, expressed the way Ultron's Pilot talks about them."""
@@ -32,6 +34,17 @@ class InputBackend(ABC):
     @abstractmethod
     def scroll(self, steps: int, *, x: int | None = None, y: int | None = None) -> None:
         """Scroll at the pointer; positive scrolls down."""
+
+    def scroll_horizontal(
+        self, steps: int, *, x: int | None = None, y: int | None = None
+    ) -> None:
+        """Scroll sideways: positive steps go right. Backends without a sideways
+        wheel say so instead of scrolling the wrong way."""
+        raise UnsupportedFeature(
+            "input.scroll_horizontal",
+            f"the {self.name} backend has no horizontal wheel",
+            "scroll with the keyboard (arrow keys) or use the vertical wheel",
+        )
 
     @abstractmethod
     def drag(self, start: tuple[int, int], end: tuple[int, int]) -> None:

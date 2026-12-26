@@ -7,4 +7,10 @@ Each module here keeps the upstream public surface (``TOOLS``, ``NAMES``,
 
 from __future__ import annotations
 
-__all__ = ["app_tracker", "assistant_tools", "pc_control", "screen_text"]
+__all__ = [
+    "app_tracker",
+    "assistant_tools",
+    "desktop_control",
+    "pc_control",
+    "screen_text",
+]

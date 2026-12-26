@@ -31,6 +31,11 @@ class X11Backend(InputBackend):
             xlib.move(x, y)
         xlib.scroll(steps < 0, steps=abs(int(steps)) or 1)
 
+    def scroll_horizontal(self, steps: int, *, x=None, y=None) -> None:
+        if x is not None and y is not None:
+            xlib.move(x, y)
+        xlib.scroll_horizontal(steps > 0, steps=abs(int(steps)) or 1)
+
     def drag(self, start: tuple[int, int], end: tuple[int, int], *, steps: int = 12) -> None:
         xlib.move(*start)
         xlib.button(xlib.BUTTON_LEFT, press=True)

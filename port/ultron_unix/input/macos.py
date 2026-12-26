@@ -24,6 +24,9 @@ class MacBackend(InputBackend):
         # macOS counts pixels; ~40 px per wheel notch keeps parity with X11.
         quartz.scroll(int(steps) * 40, x=x, y=y)
 
+    def scroll_horizontal(self, steps: int, *, x=None, y=None) -> None:
+        quartz.scroll_horizontal(int(steps) * 40, x=x, y=y)
+
     def drag(self, start: tuple[int, int], end: tuple[int, int]) -> None:
         quartz.drag(start, end)
 

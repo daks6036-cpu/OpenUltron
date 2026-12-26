@@ -259,6 +259,13 @@ def scroll(up: bool, steps: int = 3) -> None:
         click(which, delay=0.01)
 
 
+def scroll_horizontal(right: bool, steps: int = 3) -> None:
+    """Sideways wheel: X11 maps it to buttons 6 (left) and 7 (right)."""
+    which = BUTTON_WHEEL_RIGHT if right else BUTTON_WHEEL_LEFT
+    for _ in range(max(1, steps)):
+        click(which, delay=0.01)
+
+
 def keysym_name(key: str) -> tuple[str, bool]:
     """Map a key token ('a', 'A', '!', 'Return', 'f4') to (keysym name, shift)."""
     if key in _PUNCTUATION:  # '\n' and '\t' must not be stripped away

@@ -79,6 +79,13 @@ class WaylandBackend(InputBackend):
         else:
             shell.run([tool, "wheel", str(amount)], timeout=5)
 
+    def scroll_horizontal(self, steps: int, *, x=None, y=None) -> None:
+        raise UnsupportedFeature(
+            "input.scroll_horizontal",
+            "ydotool and wtype only send a vertical wheel",
+            "hold shift and turn the wheel, or scroll with the arrow keys",
+        )
+
     def drag(self, start: tuple[int, int], end: tuple[int, int]) -> None:
         self.move(*start)
         tool = self._tool()
